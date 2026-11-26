@@ -3,11 +3,11 @@ gsd_state_version: "1.0"
 current_phase: 01
 current_phase_name: One-Press Locked Playback Spike
 status: executing
-stopped_at: Completed 01-03-PLAN.md
-last_updated: "2026-11-26T20:37:31.561Z"
+stopped_at: Paused at 01-04 Task 2 physical acceptance checkpoint; installed APK SHA-256 bd56175537db60cd24a94c4d906f32d5277abdb70c24ebea715538c0bda9c598; direct physical observations pending
+last_updated: "2026-11-26T20:51:47.107Z"
 last_activity: 2026-11-26
-last_activity_desc: Phase 01 execution started
-state_head: 7d0aa750f686d5af106a9215ab6194ff5d388fac
+last_activity_desc: Plan 01-04 release APK staged; physical acceptance pending
+state_head: "0b5672e7d926de5a92c280a2f07db545e736a4fc"
 progress:
   total_phases: 4
   completed_phases: 0
@@ -29,8 +29,8 @@ See: .planning/PROJECT.md (updated 2026-11-25)
 
 Phase: 01 (One-Press Locked Playback Spike) — EXECUTING
 Plan: 4 of 4
-Status: Ready to execute
-Last activity: 2026-11-26 — Phase 01 execution started
+Status: Awaiting Task 2 physical acceptance observations
+Last activity: 2026-11-26 — Release APK installed; physical evidence pending
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -90,6 +90,7 @@ None yet.
 - [Phase 1]: Confirm the development-board pinout, safe button GPIO/circuit, and target Android phone during phase planning.
 - [Phase 1]: Obtain small distributable Christmas audio assets and record their rights provenance.
 - [Phase 2]: Select previous and shuffle gestures from physical timing and false-positive testing.
+- Phase 01 Plan 01-04 Task 2 is paused at physical acceptance. APK app-release.apk SHA-256 bd56175537db60cd24a94c4d906f32d5277abdb70c24ebea715538c0bda9c598 is installed as org.xmasbutton.phase01.xmas_button on the approved Samsung SM-G955W, Android 9/API 28, arm64-v8a. Firmware is unchanged from 01-01 commit d3057bb; xmas_button.bin SHA-256 9e46af2a1c8af4cb477570ab6ab15001b86fa39f30d5f6c384a9829c0aad104a. Still open for direct current-run observation: real permission denial/recovery/grant and CCCD/Prepared Ready; offline 30-second locked press-to-first-audible timing with uncertainty; both documented tracks audible with screen off. No Task 2 acceptance verdict yet.
 
 ## Deferred Items
 
@@ -103,6 +104,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-11-26T20:37:31.528Z
-Stopped at: Completed 01-03-PLAN.md
-Resume file: None
+Last session: 2026-11-26T20:51:47.074Z
+Stopped at: Paused at 01-04 Task 2 physical acceptance checkpoint; installed APK SHA-256 bd56175537db60cd24a94c4d906f32d5277abdb70c24ebea715538c0bda9c598; direct physical observations pending
+Resume file: 01-04-PLAN.md Task 2; record direct observations, then resume Task 3
