@@ -78,9 +78,17 @@ jobs:
         working-directory: app
         run: flutter pub get
 
+      - name: Run Flutter tests
+        working-directory: app
+        run: flutter test --concurrency=1
+
       - name: Build Android arm64 release APK
         working-directory: app
         run: flutter build apk --release --target-platform android-arm64 --build-number "$GITHUB_RUN_NUMBER"
+
+      - name: Run Android native unit tests
+        working-directory: app/android
+        run: ./gradlew --no-daemon --max-workers=1 :app:testDebugUnitTest
 
       - name: Verify Android artifact exists
         working-directory: app
