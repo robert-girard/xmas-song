@@ -17,14 +17,14 @@ Make one physical button control the bundled playlist on the connected Android p
 
 ### Button and commands
 
-- **D-01** Keep the verified active-low BOOT button on GPIO0 of the KeeYees board. Use short press for play/pause, double press for Next, and long press for Stop. Validate one command and one matching action per gesture on the physical board and locked Samsung.
-- **D-02** The three supported command values are `0x01` for play/pause, `0x02` for Next, and `0x04` for Stop. Previous and shuffle are out of scope. Treat their existing byte values, `0x03` and `0x05`, as retired. Ignore them along with unknown or malformed notifications. Update protocol documentation and the two implementations in the same commit when retiring those commands.
+- **D-01 — BOOT gestures** Keep the verified active-low BOOT button on GPIO0 of the KeeYees board. Use short press for play/pause, double press for Next, and long press for Stop. Validate one command and one matching action per gesture on the physical board and locked Samsung.
+- **D-02 — Command bytes** The three supported command values are `0x01` for play/pause, `0x02` for Next, and `0x04` for Stop. Previous and shuffle are out of scope. Treat their existing byte values, `0x03` and `0x05`, as retired. Ignore them along with unknown or malformed notifications. Update protocol documentation and the two implementations in the same commit when retiring those commands.
 
 ### Playlist behavior
 
-- **D-03** The app controls the bundled track order. Natural completion advances to the next track in order while playing. Completion of the last track stops playback and cues the beginning of the first track.
-- **D-04** Long-press Stop halts playback and returns the playlist to the beginning of the first track. The next play action starts there.
-- **D-05** Double-press Next selects the beginning of the next track and wraps from the last to the first. If playback was active, play the selected track. If playback was paused or otherwise idle, cue the selected track silently. The subsequent play action starts that track.
+- **D-03 — Ordered completion** The app controls the bundled track order. Natural completion advances to the next track in order while playing. Completion of the last track stops playback and cues the beginning of the first track.
+- **D-04 — Stop reset** Long-press Stop halts playback and returns the playlist to the beginning of the first track. The next play action starts there.
+- **D-05 — Next behavior** Double-press Next selects the beginning of the next track and wraps from the last to the first. If playback was active, play the selected track. If playback was paused or otherwise idle, cue the selected track silently. The subsequent play action starts that track.
 
 ### Planner discretion
 
