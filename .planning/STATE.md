@@ -2,17 +2,18 @@
 gsd_state_version: "1.0"
 current_phase: 02
 current_phase_name: Complete Three-Command Control
+current_plan: 2
 status: executing
-stopped_at: Phase 2 context gathered
-last_updated: "2026-11-30T17:33:32.395Z"
+stopped_at: Completed 02-01-PLAN.md
+last_updated: "2026-11-30T18:20:49.453Z"
 last_activity: 2026-11-30
 last_activity_desc: Added GitHub Actions artifact builds for main
-state_head: a739d88d955f87ed773aeb46d9a9b361e25e7960
+state_head: aa34d5ab7eeef43acf025f4c4cd1891d1141dbc4
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 6
-  completed_plans: 4
+  completed_plans: 5
   percent: 25
 ---
 
@@ -23,14 +24,15 @@ progress:
 See: .planning/PROJECT.md (updated 2026-11-25)
 
 **Core value:** A single physical button starts Christmas music on a locked Android phone in about one second under normal connected conditions.
-**Current focus:** Phase 01 — One-Press Locked Playback Spike
+**Current focus:** Phase 02 — Complete Three-Command Control
 
 ## Current Position
 
 Phase: 02 (Complete Three-Command Control) — READY TO EXECUTE
-Plan: Not started
+Current Plan: 2
+Total Plans in Phase: 2
 Status: Ready to execute
-Last activity: 2026-11-30 — Added GitHub Actions artifact builds for main
+Last activity: 2026-11-30 — Completed Plan 02-01; physical acceptance remains in Plan 02-02
 
 Progress: [███░░░░░░░] 25%
 
@@ -59,6 +61,7 @@ Progress: [███░░░░░░░] 25%
 | Phase 01 P01 | 293m | 2 tasks | 37 files |
 | Phase 01 P02 | 25m | 2 tasks | 3 files |
 | Phase 01 P03 | 7min | 2 tasks | 6 files |
+| Phase 02 P01 | 56min | 2 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -80,6 +83,9 @@ Recent decisions affecting current work:
 - [Phase 01]: Use Ihaksi’s compact Freesound CC0 Ogg preview for track 02 and retain courtesy attribution.
 - [Phase 01]: Capture track index and auto-start intent per preparation callback instead of storing mutable playlist-transition state.
 - [Phase 01]: Keep generated Android/Flutter and ESP-IDF output ignored while leaving both dependency lockfiles trackable.
+- [Phase 02]: Only 0x01, 0x02, and 0x04 remain supported; 0x03 and 0x05 are retired while both UUIDs and notify-only properties stay fixed.
+- [Phase 02]: Use one-shot BUTTON_LONG_PRESS_HOLD because the pinned component BUTTON_LONG_PRESS_START path reads beyond its single callback entry.
+- [Phase 02]: Keep Android BLE and playback ownership in ReadinessService, with pure Kotlin state logic behind an injected MediaPlayer port.
 
 ### Pending Todos
 
@@ -109,6 +115,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-11-30T16:18:39.954Z
-Stopped at: Phase 2 context gathered
-Resume file: .planning/phases/02-complete-three-command-control/02-CONTEXT.md
+Last session: 2026-11-30T18:19:37.725Z
+Stopped at: Completed 02-01-PLAN.md
+Resume file: None
