@@ -44,7 +44,7 @@ The configured single/double interval is 180 ms and long-press threshold is 1,50
 | Final-track completion and cue-first behavior | User verified Deck the Halls completed naturally, playback stopped with the first track cued, and a subsequent short press restarted Jingle Bells. |
 | Unsubscribe/reconnect queued-command invalidation | Not physically exercised; optional in the plan. |
 
-Plan 02-01’s production JVM suite passed 11 tests, including malformed/retired command no-ops, stale-session handling, callback cancellation, and natural-completion transitions. Those tests do not substitute for the pending physical natural-completion observations. The reconnect queued-command edge was not covered by the physical run summary.
+Plan 02-01’s production JVM suite passed 11 tests, including malformed/retired command no-ops, stale-session handling, callback cancellation, and natural-completion transitions. The user separately verified the natural-completion behavior on the staged physical setup. The reconnect queued-command edge was not physically exercised during this acceptance run.
 
 ## Current outcome
 
