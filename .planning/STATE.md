@@ -102,6 +102,7 @@ None yet.
 | # | Description | Date | Commit | Directory |
 |---|-------------|------|--------|-----------|
 | 261130-dep | Build ESP32 and Android artifacts on main | 2026-11-30 | 3107245 | [261130-dep-build-esp32-and-android-artifacts-on-mai](./quick/261130-dep-build-esp32-and-android-artifacts-on-mai/) |
+| 261130-h1l | Repair and verify main artifact builds | 2026-11-30 | 1634aab | [261130-h1l-repair-and-verify-main-artifact-builds](./quick/261130-h1l-repair-and-verify-main-artifact-builds/) |
 
 ## Deferred Items
 
