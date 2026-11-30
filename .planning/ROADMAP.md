@@ -41,7 +41,7 @@ Xmas Button is delivered as four vertical slices. The first slice proves the cor
 **UI hint**: yes
 
 ### Phase 2: Complete Three-Command Control
-**Goal**: As a household member, I want one button to toggle play/pause, skip to the next song, and stop, so that I can control the playlist while the phone is locked.
+**Goal**: As a household member, I want to use one button to toggle play/pause, skip to the next song, and stop, so that I can control the playlist while the phone is locked.
 **Mode**: mvp
 **Depends on**: Phase 1
 **Requirements**: HW-01, BLE-02, BLE-05, AUD-02
@@ -50,12 +50,12 @@ Xmas Button is delivered as four vertical slices. The first slice proves the cor
   2. While connected and subscribed, each recognized gesture produces exactly one matching command byte and exactly one corresponding playback action with the phone locked.
   3. An unknown, malformed, or retired command leaves playback and playlist position unchanged.
   4. The app plays the bundled tracks in order. Stop and natural completion of the last track leave playback stopped and cue the first track for the next play action.
-**Plans**: 1/2 plans executed
+**Plans**: 2/2 plans executed
 **Wave 1**
 - [x] 02-01-PLAN.md
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 02-02-PLAN.md
+- [x] 02-02-PLAN.md
 
 ### Phase 3: Visible Media Experience
 **Goal**: A user can see connection and playback state in the app and use standard Android controls without unlocking into the app.
@@ -88,6 +88,6 @@ Phases execute in numeric order: 1 → 2 → 3 → 4
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. One-Press Locked Playback Spike | 4/4 | Complete    | 2026-11-30 |
-| 2. Complete Three-Command Control | 1/2 | In Progress | - |
+| 2. Complete Three-Command Control | 2/2 | In Progress | - |
 | 3. Visible Media Experience | 0/TBD | Not started | - |
 | 4. Recovery and Repeatable Demo | 0/TBD | Not started | - |
