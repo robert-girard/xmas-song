@@ -5,10 +5,10 @@ current_phase_name: Complete Three-Command Control
 current_plan: 2
 status: verifying
 stopped_at: Completed 02-02-PLAN.md; ready for phase verification
-last_updated: "2026-11-30T19:23:48.356Z"
+last_updated: "2026-11-30T19:25:14.262Z"
 last_activity: 2026-11-30
 last_activity_desc: Added GitHub Actions artifact builds for main
-state_head: a9fa8388232a955e94262319d517a2faa8de8fbe
+state_head: 266abea7195b3784c55ecd0f4d261892ab9e16f4
 progress:
   total_phases: 4
   completed_phases: 1
@@ -106,6 +106,7 @@ None yet.
 |---|-------------|------|--------|-----------|
 | 261130-dep | Build ESP32 and Android artifacts on main | 2026-11-30 | 3107245 | [261130-dep-build-esp32-and-android-artifacts-on-mai](./quick/261130-dep-build-esp32-and-android-artifacts-on-mai/) |
 | 261130-h1l | Repair and verify main artifact builds | 2026-11-30 | 1634aab | [261130-h1l-repair-and-verify-main-artifact-builds](./quick/261130-h1l-repair-and-verify-main-artifact-builds/) |
+| 261130-jrq | Run app tests before CI uploads | 2026-11-30 | 4c76798 | [261130-jrq-run-app-tests-before-ci-uploads](./quick/261130-jrq-run-app-tests-before-ci-uploads/) |
 
 ## Deferred Items
 
