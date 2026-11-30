@@ -12,10 +12,11 @@ exactly one byte; the phone ignores unknown or malformed values.
 |---|---|
 | `0x01` | Play / pause toggle |
 | `0x02` | Next song |
-| `0x03` | Previous song |
 | `0x04` | Stop |
-| `0x05` | Shuffle on/off |
+
+Values `0x03` and `0x05` are retired. Unknown values and payloads that are not
+exactly one byte are ignored.
 
 The characteristic has Notify and the standard Client Characteristic
-Configuration Descriptor only. Clients cannot read or write its value. Phase 1
-emits `0x01` for a single click.
+Configuration Descriptor only. Clients cannot read or write its value. A single
+click emits `0x01`, a double click emits `0x02`, and a long press emits `0x04`.
