@@ -56,36 +56,51 @@ class ReadinessService : Service() {
             trackCount = trackResourceIds.size,
             playerFactory = PlaylistTransport.PlayerFactory { trackIndex, callbacks ->
                 val mediaPlayer = MediaPlayer()
-                mediaPlayer.setAudioAttributes(AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                    .build())
-                mediaPlayer.setWakeMode(this, PowerManager.PARTIAL_WAKE_LOCK)
-                mediaPlayer.setOnErrorListener { _, what, extra ->
-                    callbacks.failed("Audio preparation failed ($what/$extra)")
-                    true
-                }
-                mediaPlayer.setOnPreparedListener { callbacks.prepared() }
-                mediaPlayer.setOnCompletionListener { callbacks.completed() }
-                resources.openRawResourceFd(trackResourceIds[trackIndex]).use { fd ->
-                    mediaPlayer.setDataSource(fd.fileDescriptor, fd.startOffset, fd.length)
-                }
-                object : PlaylistTransport.Player {
-                    override fun prepareAsync() = mediaPlayer.prepareAsync()
-                    override fun start() = mediaPlayer.start()
-                    override fun pause() = mediaPlayer.pause()
-                    override fun release() = mediaPlayer.release()
+                try {
+                    mediaPlayer.setAudioAttributes(AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build())
+                    mediaPlayer.setWakeMode(this, PowerManager.PARTIAL_WAKE_LOCK)
+                    mediaPlayer.setOnErrorListener { _, what, extra ->
+                        callbacks.failed("Audio preparation failed ($what/$extra)")
+                        true
+                    }
+                    mediaPlayer.setOnPreparedListener { callbacks.prepared() }
+                    mediaPlayer.setOnCompletionListener { callbacks.completed() }
+                    resources.openRawResourceFd(trackResourceIds[trackIndex]).use { fd ->
+                        mediaPlayer.setDataSource(fd.fileDescriptor, fd.startOffset, fd.length)
+                    }
+                    object : PlaylistTransport.Player {
+                        override fun prepareAsync() = mediaPlayer.prepareAsync()
+                        override fun start() = mediaPlayer.start()
+                        override fun pause() = mediaPlayer.pause()
+                        override fun release() = mediaPlayer.release()
+                    }
+                } catch (failure: Exception) {
+                    try {
+                        mediaPlayer.release()
+                    } catch (_: Exception) {
+                        // Preserve the setup exception so the service reports its cause.
+                    }
+                    throw failure
                 }
             },
             onChanged = { snapshot ->
                 when (snapshot.phase) {
-                    PlaylistTransport.Phase.PREPARING ->
+                    PlaylistTransport.Phase.PREPARING -> {
                         state("Preparing", "Preparing offline track ${snapshot.trackIndex + 1}")
+                        if (started) armTimeout(session, 15000, "Audio preparation timed out")
+                    }
                     PlaylistTransport.Phase.PREPARED -> {
                         clearTimeout()
-                        if (snapshot.wantsPlayback) promoteMediaPlayback()
-                        updateNotification(if (snapshot.wantsPlayback) "Ready · Playing" else "Ready")
-                        state("Ready", "Button connected · track ${snapshot.trackIndex + 1} ready offline")
+                        try {
+                            if (snapshot.wantsPlayback) promoteMediaPlayback()
+                            updateNotification(if (snapshot.wantsPlayback) "Ready · Playing" else "Ready")
+                            state("Ready", "Button connected · track ${snapshot.trackIndex + 1} ready offline")
+                        } catch (e: Exception) {
+                            fail("Could not update playback readiness: ${e.message}")
+                        }
                     }
                     PlaylistTransport.Phase.IDLE -> Unit
                 }
@@ -243,12 +258,10 @@ class ReadinessService : Service() {
 
         @Suppress("DEPRECATION")
         override fun onCharacteristicChanged(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic) {
-            if (!current(token, g) || characteristic.uuid != CHARACTERISTIC_UUID) return
             handleCommand(token, g, characteristic.uuid, characteristic.value?.clone() ?: byteArrayOf())
         }
 
         override fun onCharacteristicChanged(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic, value: ByteArray) {
-            if (!current(token, g) || characteristic.uuid != CHARACTERISTIC_UUID) return
             handleCommand(token, g, characteristic.uuid, value.clone())
         }
     }
@@ -259,14 +272,19 @@ class ReadinessService : Service() {
         characteristicUuid: UUID,
         value: ByteArray,
     ) {
-        if (!current(token, sourceGatt) || characteristicUuid != CHARACTERISTIC_UUID) return
-        if (!transport.acceptCommand(value)) return
-        if (value.size == 1) Log.i(TAG, "Handled command 0x%02x".format(value[0]))
+        val dispatcher = GattCommandDispatcher(
+            expectedCharacteristic = CHARACTERISTIC_UUID,
+            isCurrentSession = { current(token, sourceGatt) },
+            dispatch = transport::acceptCommand,
+        )
+        if (dispatcher.onNotification(characteristicUuid, value) && value.size == 1) {
+            Log.i(TAG, "Handled command 0x%02x".format(value[0]))
+        }
     }
 
     private fun prepareAudio(token: Int) {
+        if (token != session) return
         transport.cueFirst()
-        armTimeout(token, 15000, "Audio preparation timed out")
     }
 
     private fun promoteMediaPlayback() {

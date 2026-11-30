@@ -105,13 +105,22 @@ internal class PlaylistTransport(
         val retired = player
         player = null
         phase = Phase.PREPARING
-        if (retired != null) safelyRelease(retired)
+        if (retired != null && !safelyRelease(retired)) {
+            if (currentGeneration == generation) {
+                phase = Phase.IDLE
+                wantsPlayback = false
+                publish()
+            }
+            return
+        }
+        if (currentGeneration != generation) return
         publish()
 
+        var candidate: Player? = null
         try {
             val replacement = playerFactory.create(trackIndex, object : PlayerCallbacks {
                 override fun prepared() {
-                    if (!isCurrent(currentGeneration, replacement = player)) return
+                    if (!isCurrent(currentGeneration)) return
                     phase = Phase.PREPARED
                     if (wantsPlayback) {
                         try {
@@ -124,30 +133,35 @@ internal class PlaylistTransport(
                 }
 
                 override fun completed() {
-                    if (!isCurrent(currentGeneration, replacement = player)) return
+                    if (!isCurrent(currentGeneration)) return
                     val finishedLastTrack = trackIndex == trackCount - 1
-                    safelyRelease(player)
+                    val completedPlayer = player
                     player = null
                     phase = Phase.IDLE
+                    if (!safelyRelease(completedPlayer)) return
+                    if (currentGeneration != generation) return
                     if (finishedLastTrack) {
                         trackIndex = 0
                         wantsPlayback = false
                     } else {
                         trackIndex++
-                        wantsPlayback = true
                     }
                     prepareCurrent()
                 }
 
                 override fun failed(message: String) {
-                    if (!isCurrent(currentGeneration, replacement = player)) return
+                    if (!isCurrent(currentGeneration)) return
                     onError(message)
                 }
             })
+            candidate = replacement
             player = replacement
             replacement.prepareAsync()
         } catch (e: Exception) {
+            val failedPlayer = candidate
             player = null
+            if (!safelyRelease(failedPlayer)) return
+            if (currentGeneration != generation) return
             phase = Phase.IDLE
             wantsPlayback = false
             publish()
@@ -155,14 +169,16 @@ internal class PlaylistTransport(
         }
     }
 
-    private fun isCurrent(expectedGeneration: Long, replacement: Player?): Boolean =
-        expectedGeneration == generation && replacement != null && replacement === player
+    private fun isCurrent(expectedGeneration: Long): Boolean =
+        expectedGeneration == generation && player != null
 
-    private fun safelyRelease(retired: Player?) {
+    private fun safelyRelease(retired: Player?): Boolean {
         try {
             retired?.release()
+            return true
         } catch (e: Exception) {
             onError("Could not release bundled track: ${e.message}")
+            return false
         }
     }
 
@@ -172,5 +188,17 @@ internal class PlaylistTransport(
         const val PLAY_PAUSE = 0x01.toByte()
         const val NEXT = 0x02.toByte()
         const val STOP = 0x04.toByte()
+    }
+}
+
+/** Shared gate used by both Android notification callback overloads. */
+internal class GattCommandDispatcher(
+    private val expectedCharacteristic: java.util.UUID,
+    private val isCurrentSession: () -> Boolean,
+    private val dispatch: (ByteArray) -> Boolean,
+) {
+    fun onNotification(characteristic: java.util.UUID, value: ByteArray): Boolean {
+        if (!isCurrentSession() || characteristic != expectedCharacteristic) return false
+        return dispatch(value.copyOf())
     }
 }

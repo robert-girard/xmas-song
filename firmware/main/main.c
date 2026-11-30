@@ -49,6 +49,7 @@ static struct ble_npl_event command_event;
 static QueueHandle_t command_queue;
 #if CONFIG_XMAS_BUTTON_GPIO_VERIFIED
 static button_handle_t button_handle;
+static bool long_press_stop_sent;
 #endif
 
 static int command_access(uint16_t conn_handle, uint16_t attr_handle,
@@ -150,16 +151,33 @@ static void button_event(void *button_arg, void *user_data)
     enqueue_command((uint8_t)(uintptr_t)user_data);
 }
 
+static void reset_long_press_stop(void *button_arg, void *user_data)
+{
+    (void)button_arg;
+    (void)user_data;
+    long_press_stop_sent = false;
+}
+
+static void long_press_stop(void *button_arg, void *user_data)
+{
+    (void)button_arg;
+    (void)user_data;
+    /* BUTTON_LONG_PRESS_HOLD repeats; send once per physical press. */
+    if (long_press_stop_sent) return;
+    long_press_stop_sent = true;
+    enqueue_command(COMMAND_STOP);
+}
+
 #endif
 
 static void clear_subscription(void)
 {
+    if (command_queue != NULL) xQueueReset(command_queue);
     portENTER_CRITICAL(&subscription_mux);
     subscribed_conn = BLE_HS_CONN_HANDLE_NONE;
     notification_enabled = false;
     ++subscription_generation;
     portEXIT_CRITICAL(&subscription_mux);
-    if (command_queue != NULL) xQueueReset(command_queue);
 }
 
 static int gap_event(struct ble_gap_event *event, void *arg)
@@ -190,6 +208,10 @@ static int gap_event(struct ble_gap_event *event, void *arg)
         return 0;
     case BLE_GAP_EVENT_SUBSCRIBE:
         if (event->subscribe.attr_handle == command_value_handle) {
+            /* Clear old-generation work before making a new subscription visible.
+             * A gesture racing this reset is either stamped old and later rejected,
+             * or stamped new after publication and remains queued for delivery. */
+            if (command_queue != NULL) xQueueReset(command_queue);
             portENTER_CRITICAL(&subscription_mux);
             if (event->subscribe.cur_notify) {
                 subscribed_conn = event->subscribe.conn_handle;
@@ -201,7 +223,6 @@ static int gap_event(struct ble_gap_event *event, void *arg)
                 ++subscription_generation;
             }
             portEXIT_CRITICAL(&subscription_mux);
-            if (command_queue != NULL) xQueueReset(command_queue);
         }
         return 0;
     default:
@@ -268,8 +289,10 @@ static void init_button(void)
                                             NULL, button_event, (void *)(uintptr_t)COMMAND_PLAY_PAUSE));
     ESP_ERROR_CHECK(iot_button_register_cb(button_handle, BUTTON_DOUBLE_CLICK,
                                             NULL, button_event, (void *)(uintptr_t)COMMAND_NEXT));
-    ESP_ERROR_CHECK(iot_button_register_cb(button_handle, BUTTON_LONG_PRESS_START,
-                                            NULL, button_event, (void *)(uintptr_t)COMMAND_STOP));
+    ESP_ERROR_CHECK(iot_button_register_cb(button_handle, BUTTON_PRESS_DOWN,
+                                            NULL, reset_long_press_stop, NULL));
+    ESP_ERROR_CHECK(iot_button_register_cb(button_handle, BUTTON_LONG_PRESS_HOLD,
+                                            NULL, long_press_stop, NULL));
 #else
     ESP_LOGW(TAG, "Button GPIO disabled pending verified board wiring");
 #endif

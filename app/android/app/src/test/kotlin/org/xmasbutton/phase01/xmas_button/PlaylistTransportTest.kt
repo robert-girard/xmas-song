@@ -149,6 +149,23 @@ class PlaylistTransportTest {
     }
 
     @Test
+    fun delayedCompletionAfterPauseKeepsNextTrackSilent() {
+        val factory = FakeFactory()
+        val transport = PlaylistTransport(2, factory)
+        transport.cueFirst()
+        factory.players[0].callbacks.prepared()
+        transport.acceptCommand(byteArrayOf(0x01))
+        transport.acceptCommand(byteArrayOf(0x01))
+
+        factory.players[0].callbacks.completed()
+
+        assertEquals(1, transport.snapshot().trackIndex)
+        assertFalse(transport.snapshot().wantsPlayback)
+        factory.players[1].callbacks.prepared()
+        assertEquals(0, factory.players[1].starts)
+    }
+
+    @Test
     fun gattDispatcherRejectsStaleSessionAndWrongCharacteristic() {
         val expected = UUID.fromString("2206a557-99b7-4176-98f4-d066c053335e")
         val other = UUID.fromString("00000000-0000-0000-0000-000000000001")
