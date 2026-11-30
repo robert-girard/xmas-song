@@ -10,7 +10,7 @@
     },
     {
       "number": "2",
-      "name": "Complete Five-Command Control",
+      "name": "Complete Three-Command Control",
       "status": "pending"
     },
     {
@@ -26,8 +26,8 @@
   ],
   "next": {
     "command": "$gsd-progress --next",
-    "label": "Advance to the next step (plan phase 2)",
-    "reason": "Phase 2 of 4 — needs a plan"
+    "label": "Advance to the next step",
+    "reason": "Phase 2 of 4 · 25% · executing"
   },
-  "updated_at": "2026-11-30T14:34:56.812Z"
+  "updated_at": "2026-11-30T17:33:32.411Z"
 }
