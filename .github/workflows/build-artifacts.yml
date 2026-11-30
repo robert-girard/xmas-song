@@ -15,6 +15,10 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
+      - name: Run firmware host SIL
+        working-directory: firmware
+        run: bash tests/host/run.sh
+
       - name: Build firmware with ESP-IDF 6.1.1
         env:
           IDF_IMAGE: espressif/idf:v6.1.1@sha256:2b4f966c37eaedc19542b0637a5f850b2eff9478d8e858192aa0073d92c2dc91
