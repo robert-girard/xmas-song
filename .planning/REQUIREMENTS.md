@@ -9,10 +9,10 @@
 ### Hardware and Bluetooth
 
 - [ ] **HW-01**: One debounced physical button recognizes five distinct gestures. Short press toggles play/pause, double press skips forward, and long press stops. Previous and shuffle use distinct gestures documented after physical testing.
-- [ ] **BLE-01**: A BLE scanner can find the button by its recognizable name and custom service UUID.
+- [x] **BLE-01**: A BLE scanner can find the button by its recognizable name and custom service UUID.
 - [ ] **BLE-02**: A subscribed phone receives exactly one matching command byte per recognized gesture while connected.
-- [ ] **BLE-03**: The app requests the required Android Bluetooth permissions and explains how to proceed if access is denied.
-- [ ] **BLE-04**: With permission granted, the app finds the button by service UUID, connects, and subscribes to command notifications.
+- [x] **BLE-03**: The app requests the required Android Bluetooth permissions and explains how to proceed if access is denied.
+- [x] **BLE-04**: With permission granted, the app finds the button by service UUID, connects, and subscribes to command notifications.
 - [ ] **BLE-05**: The app ignores unknown command bytes without changing playback.
 
 ### Recovery
@@ -22,15 +22,15 @@
 
 ### Playback and Android controls
 
-- [ ] **AUD-01**: The app plays a small bundled Christmas playlist offline. The included tracks have documented distribution rights.
+- [x] **AUD-01**: The app plays a small bundled Christmas playlist offline. The included tracks have documented distribution rights.
 - [ ] **AUD-02**: The five button commands toggle play/pause, skip to the next or previous track, stop playback, and toggle shuffle.
-- [ ] **BG-01**: On the physical target phone, a short press starts music in about one second under normal connected conditions. Button control and playback work with the screen locked.
+- [x] **BG-01**: On the physical target phone, a short press starts music in about one second under normal connected conditions. Button control and playback work with the screen locked.
 - [ ] **BG-02**: While the media session is active, Android shows the current track and standard transport controls in its media notification and on the lock screen.
 - [ ] **UI-01**: The app shows connection status, the current track, and the bundled song list.
 
 ### Protocol and setup
 
-- [ ] **DOC-01**: `PROTOCOL.md` defines the service and characteristic UUIDs and command bytes used by both implementations.
+- [x] **DOC-01**: `PROTOCOL.md` defines the service and characteristic UUIDs and command bytes used by both implementations.
 - [ ] **DOC-02**: A fresh clone builds both projects by following the README. The README also documents how to run the physical demo checks.
 
 ## Deferred Requirements
@@ -56,19 +56,19 @@
 | Requirement | Phase | Status |
 |-------------|-------|--------|
 | HW-01 | Phase 2 | Pending |
-| BLE-01 | Phase 1 | Pending |
+| BLE-01 | Phase 1 | Complete |
 | BLE-02 | Phase 2 | Pending |
-| BLE-03 | Phase 1 | Pending |
-| BLE-04 | Phase 1 | Pending |
+| BLE-03 | Phase 1 | Complete |
+| BLE-04 | Phase 1 | Complete |
 | BLE-05 | Phase 2 | Pending |
 | REC-01 | Phase 4 | Pending |
 | REC-02 | Phase 4 | Pending |
-| AUD-01 | Phase 1 | Pending |
+| AUD-01 | Phase 1 | Complete |
 | AUD-02 | Phase 2 | Pending |
-| BG-01 | Phase 1 | Pending |
+| BG-01 | Phase 1 | Complete |
 | BG-02 | Phase 3 | Pending |
 | UI-01 | Phase 3 | Pending |
-| DOC-01 | Phase 1 | Pending |
+| DOC-01 | Phase 1 | Complete |
 | DOC-02 | Phase 4 | Pending |
 
 **Coverage**
