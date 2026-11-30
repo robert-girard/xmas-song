@@ -5,17 +5,17 @@ titles: json
 findings:
   - id: WR-01
     severity: warning
-    disposition: open
+    disposition: deferred
     title: "The legacy Location prompt lacks a matching rationale"
   - id: WR-02
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "The build instructions misidentify where the Gradle wrapper comes from"
   - id: WR-03
     severity: warning
-    disposition: open
+    disposition: deferred
     title: "The firmware inherits unused NimBLE roles"
-open: 3
+open: 0
 total: 3
 recorded: 2026-11-26T21:14:33.746Z
 ---
@@ -24,9 +24,9 @@ recorded: 2026-11-26T21:14:33.746Z
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| WR-01 | warning | open | - |
-| WR-02 | warning | open | - |
-| WR-03 | warning | open | - |
+| WR-01 | warning | deferred | Usability follow-up for legacy Android. The physical permission-recovery check passed. |
+| WR-02 | warning | fixed | The app README now explains how Flutter supplies the wrapper. |
+| WR-03 | warning | deferred | Resource optimization for a later firmware build. The confirmed path uses the peripheral and GATT server. |
 
 Dispositions: `open` (recorded, not yet triaged), `fixed`, `skipped`, `deferred`.
 Set `deferred` by hand and put the reason in the Source cell; both are preserved. A `|` in the reason is kept as prose and escaped on the next run.

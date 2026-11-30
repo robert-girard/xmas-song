@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 01
 current_phase_name: One-Press Locked Playback Spike
 status: executing
-stopped_at: Paused at 01-04 Task 2 physical acceptance checkpoint; installed APK SHA-256 bd56175537db60cd24a94c4d906f32d5277abdb70c24ebea715538c0bda9c598; direct physical observations pending
-last_updated: "2026-11-26T20:51:47.107Z"
+stopped_at: Completed 01-04-PLAN.md; phase verification pending
+last_updated: "2026-11-30T14:31:58.327Z"
 last_activity: 2026-11-26
-last_activity_desc: Plan 01-04 release APK staged; physical acceptance pending
-state_head: "0b5672e7d926de5a92c280a2f07db545e736a4fc"
+last_activity_desc: Plan 01-04 physical acceptance recorded
+state_head: 26ce5a4203baf5b522e4148d34751e757cd96a9d
 progress:
   total_phases: 4
   completed_phases: 0
   total_plans: 4
-  completed_plans: 3
+  completed_plans: 4
   percent: 0
 ---
 
@@ -29,8 +29,8 @@ See: .planning/PROJECT.md (updated 2026-11-25)
 
 Phase: 01 (One-Press Locked Playback Spike) — EXECUTING
 Plan: 4 of 4
-Status: Awaiting Task 2 physical acceptance observations
-Last activity: 2026-11-26 — Release APK installed; physical evidence pending
+Status: All four plans executed. Phase verification in progress.
+Last activity: 2026-11-30 — Recorded Plan 01-04 completion
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -90,7 +90,7 @@ None yet.
 - [Phase 1]: Confirm the development-board pinout, safe button GPIO/circuit, and target Android phone during phase planning.
 - [Phase 1]: Obtain small distributable Christmas audio assets and record their rights provenance.
 - [Phase 2]: Select previous and shuffle gestures from physical timing and false-positive testing.
-- Phase 01 Plan 01-04 Task 2 is paused at physical acceptance. APK app-release.apk SHA-256 bd56175537db60cd24a94c4d906f32d5277abdb70c24ebea715538c0bda9c598 is installed as org.xmasbutton.phase01.xmas_button on the approved Samsung SM-G955W, Android 9/API 28, arm64-v8a. Firmware is unchanged from 01-01 commit d3057bb; xmas_button.bin SHA-256 9e46af2a1c8af4cb477570ab6ab15001b86fa39f30d5f6c384a9829c0aad104a. Still open for direct current-run observation: real permission denial/recovery/grant and CCCD/Prepared Ready; offline 30-second locked press-to-first-audible timing with uncertainty; both documented tracks audible with screen off. No Task 2 acceptance verdict yet.
+- Phase 01 physical acceptance is recorded in `docs/phase-01-physical-evidence.md`. The user approved using the firsthand under-one-second estimate for closure.
 
 ## Deferred Items
 
@@ -104,6 +104,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-11-26T20:51:47.074Z
-Stopped at: Paused at 01-04 Task 2 physical acceptance checkpoint; installed APK SHA-256 bd56175537db60cd24a94c4d906f32d5277abdb70c24ebea715538c0bda9c598; direct physical observations pending
-Resume file: 01-04-PLAN.md Task 2; record direct observations, then resume Task 3
+Last session: 2026-11-30T14:31:58.286Z
+Stopped at: Completed 01-04-PLAN.md; phase verification pending
+Resume file: Phase 01 final verification
