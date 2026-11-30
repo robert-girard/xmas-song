@@ -1,13 +1,13 @@
 ---
 gsd_state_version: "1.0"
 current_phase: 2
-current_phase_name: Complete Five-Command Control
+current_phase_name: Complete Three-Command Control
 status: planning
 stopped_at: Phase 01 complete, ready to plan Phase 2
-last_updated: "2026-11-30T14:45:41.394Z"
+last_updated: "2026-11-30T16:14:18.205Z"
 last_activity: 2026-11-30
 last_activity_desc: Added GitHub Actions artifact builds for main
-state_head: 3107245735bfed00ba69aaf3b0c94f7546760453
+state_head: 74657261cdde39a962e9a061b0664813977ff7ae
 progress:
   total_phases: 4
   completed_phases: 1
@@ -27,7 +27,7 @@ See: .planning/PROJECT.md (updated 2026-11-25)
 
 ## Current Position
 
-Phase: 2 — Complete Five-Command Control
+Phase: 2 — Complete Three-Command Control
 Plan: Not started
 Status: Ready to plan
 Last activity: 2026-11-30 — Added GitHub Actions artifact builds for main
@@ -89,7 +89,6 @@ None yet.
 
 - [Phase 1]: Confirm the development-board pinout, safe button GPIO/circuit, and target Android phone during phase planning.
 - [Phase 1]: Obtain small distributable Christmas audio assets and record their rights provenance.
-- [Phase 2]: Select previous and shuffle gestures from physical timing and false-positive testing.
 - Phase 01 physical acceptance is recorded in `docs/phase-01-physical-evidence.md`. The user approved using the firsthand under-one-second estimate for closure.
 
 ### Quick Tasks Completed
