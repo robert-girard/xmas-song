@@ -389,6 +389,10 @@ class ReadinessService : Service() {
         const val EXTRA_ATTEMPT_ID = "org.xmasbutton.phase01.extra.ATTEMPT_ID"
         const val ACTION_START = "org.xmasbutton.phase01.action.START"
         private const val PLAY_PAUSE = 0x01.toByte()
+        private const val NEXT = 0x02.toByte()
+        private const val PREVIOUS = 0x03.toByte()
+        private const val STOP = 0x04.toByte()
+        private const val SHUFFLE = 0x05.toByte()
         private val SERVICE_UUID = UUID.fromString("55f93b80-da2b-42f4-bad6-a4ec40e3ea7c")
         private val CHARACTERISTIC_UUID = UUID.fromString("2206a557-99b7-4176-98f4-d066c053335e")
         private val CCCD_UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
