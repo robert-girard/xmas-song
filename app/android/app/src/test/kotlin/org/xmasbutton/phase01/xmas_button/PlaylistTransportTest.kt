@@ -3,11 +3,29 @@ package org.xmasbutton.phase01.xmas_button
 import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class PlaylistTransportTest {
+    @Test
+    fun startingANewPreparationClearsOnlyTheSupersededTrackError() {
+        assertNull(
+            PlayerErrorProjection.forPhase(
+                PlaylistTransport.Phase.PREPARING,
+                "previous track failed",
+            ),
+        )
+        assertEquals(
+            "current track failed",
+            PlayerErrorProjection.forPhase(
+                PlaylistTransport.Phase.IDLE,
+                "current track failed",
+            ),
+        )
+    }
+
     @Test
     fun nativeCatalogIsAvailableBeforeSetupAndTransportRejectsAnEmptyCatalog() {
         assertEquals(

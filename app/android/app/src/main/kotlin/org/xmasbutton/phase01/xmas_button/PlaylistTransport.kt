@@ -261,6 +261,12 @@ internal class PlaylistTransport(
     }
 }
 
+/** A new preparation attempt supersedes a previously displayed player failure. */
+internal object PlayerErrorProjection {
+    fun forPhase(phase: PlaylistTransport.Phase, currentError: String?): String? =
+        if (phase == PlaylistTransport.Phase.PREPARING) null else currentError
+}
+
 /** Shared gate used by both Android notification callback overloads. */
 internal class GattCommandDispatcher(
     private val expectedCharacteristic: java.util.UUID,

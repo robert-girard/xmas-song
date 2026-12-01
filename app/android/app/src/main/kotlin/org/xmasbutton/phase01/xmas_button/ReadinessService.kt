@@ -382,6 +382,7 @@ class ReadinessService : Service() {
     }
 
     private fun onTransportChanged(snapshot: PlaylistTransport.Snapshot) {
+        playerError = PlayerErrorProjection.forPhase(snapshot.phase, playerError)
         if (snapshot.confirmedPlaying) {
             playerError = null
             try {
