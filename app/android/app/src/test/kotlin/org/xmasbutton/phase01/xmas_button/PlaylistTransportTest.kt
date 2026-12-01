@@ -45,15 +45,39 @@ class PlaylistTransportTest {
         selected.callbacks.prepared()
         assertEquals(0, selected.starts)
 
-        assertTrue(transport.play())
+        assertTrue(transport.acceptCommand(byteArrayOf(0x01))) // Connected button short press.
         assertEquals(1, selected.starts)
         selected.positionMs = 8_765
         transport.pause()
         assertEquals(8_765L, transport.snapshot().positionMs) // D-07.
         assertEquals(1, transport.snapshot().trackIndex)
-        assertTrue(transport.play()) // D-01: locked short press resumes this player.
+        assertTrue(transport.acceptCommand(byteArrayOf(0x01))) // Locked short press resumes this player.
         assertEquals(2, selected.starts)
+        assertEquals(8_765L, transport.snapshot().positionMs)
         assertEquals(2, factory.players.size)
+    }
+
+    @Test
+    fun systemPlayActionAndButtonCommandEachReachOneTransportTransition() {
+        val factory = FakeFactory()
+        val transport = PlaylistTransport(2, factory)
+        transport.cueFirst()
+        factory.players[0].callbacks.prepared()
+        var transitions = 0
+
+        assertTrue(MediaCommandRouter.route(
+            "org.xmasbutton.phase01.media.PLAY", 7, 7,
+        ) { action ->
+            assertEquals(MediaCommandRouter.Action.PLAY, action)
+            transitions++
+            transport.play()
+        })
+        assertEquals(1, transitions)
+        assertEquals(1, factory.players[0].starts)
+
+        transport.acceptCommand(byteArrayOf(0x01))
+        assertEquals(1, factory.players[0].pauses)
+        assertEquals(1, transitions)
     }
 
     @Test
@@ -351,6 +375,77 @@ class PlaylistTransportTest {
 
         assertEquals(1, factory.players.single().releases)
         assertEquals(PlaylistTransport.Snapshot(0, false, PlaylistTransport.Phase.IDLE), transport.snapshot())
+    }
+
+    @Test
+    fun failedSelectedTrackRetainsIdentityAndDetailThenPlayCreatesFreshPlayerAtBeginning() {
+        val factory = FakeFactory()
+        val errors = mutableListOf<String>()
+        val transport = PlaylistTransport(2, factory, onError = errors::add)
+        transport.cueFirst()
+        factory.players[0].callbacks.prepared()
+        transport.select(1)
+        val failed = factory.players[1]
+        failed.callbacks.failed("decoder rejected track")
+
+        assertEquals(1, transport.snapshot().trackIndex)
+        assertFalse(transport.snapshot().wantsPlayback)
+        assertEquals(PlaylistTransport.Phase.IDLE, transport.snapshot().phase)
+        assertEquals(1, failed.releases)
+        assertEquals(listOf("decoder rejected track"), errors)
+
+        assertTrue(transport.play())
+        val retry = factory.players[2]
+        assertEquals(1, retry.trackIndex)
+        assertEquals(0L, transport.snapshot().positionMs)
+        retry.callbacks.prepared()
+        assertEquals(1, retry.starts)
+        assertTrue(transport.snapshot().confirmedPlaying)
+    }
+
+    @Test
+    fun staleFailureAndCompletionCallbacksCannotReplaceNewerPlayingSelection() {
+        val factory = FakeFactory()
+        val errors = mutableListOf<String>()
+        val transport = PlaylistTransport(2, factory, onError = errors::add)
+        transport.cueFirst()
+        val retired = factory.players[0]
+        transport.select(1)
+        val selected = factory.players[1]
+        transport.play()
+        selected.callbacks.prepared()
+
+        retired.callbacks.failed("stale decoder failure")
+        retired.callbacks.completed()
+
+        assertEquals(1, transport.snapshot().trackIndex)
+        assertTrue(transport.snapshot().confirmedPlaying)
+        assertEquals(1, selected.starts)
+        assertTrue(errors.isEmpty())
+        assertEquals(2, factory.players.size)
+    }
+
+    @Test
+    fun stopAndFinalCompletionReturnToFirstTrackWithoutChangingReadinessOwnership() {
+        val factory = FakeFactory()
+        val transport = PlaylistTransport(2, factory)
+        transport.cueFirst()
+        transport.select(1)
+        val lastTrack = factory.players[1]
+        lastTrack.callbacks.prepared()
+        transport.play()
+        lastTrack.callbacks.completed()
+
+        assertEquals(0, transport.snapshot().trackIndex)
+        assertFalse(transport.snapshot().wantsPlayback)
+        assertEquals(MediaControlProjection.Playback.INACTIVE,
+            MediaControlProjection.playback(transport.snapshot().confirmedPlaying))
+        assertEquals(PlaylistTransport.Phase.PREPARING, transport.snapshot().phase)
+
+        transport.stopAndCueFirst()
+        assertEquals(0, transport.snapshot().trackIndex)
+        assertFalse(transport.snapshot().wantsPlayback)
+        assertEquals(PlaylistTransport.Phase.PREPARING, transport.snapshot().phase)
     }
 
     @Test
