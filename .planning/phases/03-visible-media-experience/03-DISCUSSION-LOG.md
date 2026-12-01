@@ -1,6 +1,7 @@
 # Phase 3 — Visible Media Experience discussion
 
-**Date** 2026-12-01  
+**Date** 2026-12-01
+
 **Areas** Song selection, app layout, Android media controls
 
 | Area | Options discussed | User decision |
