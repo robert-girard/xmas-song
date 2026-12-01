@@ -66,12 +66,12 @@ Xmas Button is delivered as four vertical slices. The first slice proves the cor
   1. The app shows whether the button is connected, the current track, and the complete bundled song list. Selecting a track in the app changes the current playlist position.
   2. While the media session is active, Android shows the current track and standard transport controls in its media notification.
   3. The same track information and standard transport controls are available on the lock screen and stay consistent with button-initiated playback changes.
-**Plans**: 0/3 plans executed
+**Plans**: 2/3 plans executed
 **Wave 1**
-- [ ] 03-01-PLAN.md
+- [x] 03-01-PLAN.md
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 03-02-PLAN.md
+- [x] 03-02-PLAN.md
 
 **Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 03-03-PLAN.md
@@ -97,5 +97,5 @@ Phases execute in numeric order: 1 → 2 → 3 → 4
 |-------|----------------|--------|-----------|
 | 1. One-Press Locked Playback Spike | 4/4 | Complete    | 2026-11-30 |
 | 2. Complete Three-Command Control | 2/2 | Complete    | 2026-11-30 |
-| 3. Visible Media Experience | 0/3 | Planned     | - |
+| 3. Visible Media Experience | 2/3 | In Progress | - |
 | 4. Recovery and Repeatable Demo | 0/TBD | Not started | - |

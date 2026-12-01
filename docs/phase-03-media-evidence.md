@@ -1,0 +1,41 @@
+# Phase 3 media acceptance evidence
+
+## Acceptance status
+
+Device testing is pending. The Samsung has the verified candidate installed. A compatible Android 13 or newer BLE target has yet to be identified.
+
+## Acceptance APK
+
+| Item | Evidence |
+|---|---|
+| Source | Clean committed checkout at `e9ef9ec5f31b395d8546492e6faf6f81109c6936` |
+| Build | Flutter 3.50.1, arm64 release, build number 2, Gradle limited to one worker |
+| Build output | `app/build/app/outputs/flutter-apk/app-release.apk`, with a local acceptance copy in `/tmp/xmas-phase03-install.fGs8cj/xmas-button-phase03-arm64.apk` |
+| Package | `org.xmasbutton.phase01.xmas_button`, version 0.1.0, version code 2 |
+| Platform | min SDK 28, target SDK 36, `arm64-v8a` |
+| Signature | `apksigner verify --print-certs` passed with the configured Android Debug certificate |
+| Signer SHA-256 | `284dff5db8bfbaad0067782df7bd2e9a6882455d3c2154003e05305e73aae071` |
+| APK SHA-256 | `21a33190d27c2f788e9bee1ae2f0e310db05e709141948c22e3f60c85c339fc4` |
+| Manifest | Non-exported ReadinessService, connectedDevice and mediaPlayback service types and permissions, no INTERNET or POST_NOTIFICATIONS declaration |
+| Offline audio | Release resources include `raw/track_01` and `raw/track_02` |
+
+## Samsung Android 9 / API 28
+
+Samsung SM-G955W. The previous version code 1 APK had the same signer. `adb install -r` succeeded and preserved app data. The pulled installed base APK is byte-for-byte identical to the candidate and has the same SHA-256. ADB confirmed version code 2 and Bluetooth enabled. The display was locked after launch, with human interaction pending.
+
+## Device scenarios
+
+| Scenario | Samsung API 28 | Android 13+ |
+|---|---|---|
+| Ready status and full ordered song list with accessible selection | NOT RUN | NOT RUN |
+| Song selection while paused cues that song silently until Play | NOT RUN | NOT RUN |
+| Active song selection changes playback and the current title | NOT RUN | NOT RUN |
+| Notification shows the correct title, Pause and Next while playing | NOT RUN | NOT RUN |
+| Lock screen shows the correct title, Pause and Next while playing | NOT RUN | NOT RUN |
+| App, button and system actions keep the visible title and state synchronized | NOT RUN | NOT RUN |
+| Pause hides media controls; locked short press resumes the same track and position | NOT RUN | NOT RUN |
+| App Stop and long press hide media controls and reset to Jingle Bells | NOT RUN | NOT RUN |
+| Final track completion hides media controls and resets to Jingle Bells | NOT RUN | NOT RUN |
+| BLE remains available after the media player hides | NOT RUN | NOT RUN |
+
+Samsung cases await device interaction. Android 13+ cases await a compatible device. Continuity with the existing ESP32 firmware remains part of physical acceptance. BG-02 remains pending until the required observations pass.
