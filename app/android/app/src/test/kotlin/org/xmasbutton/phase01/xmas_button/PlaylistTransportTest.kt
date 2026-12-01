@@ -84,7 +84,7 @@ class PlaylistTransportTest {
         var transitions = 0
 
         assertTrue(MediaCommandRouter.route(
-            "org.xmasbutton.phase01.media.PLAY", 7, 7,
+            "org.xmasbutton.phase01.media.PLAY", "media-publication-7", "media-publication-7",
         ) { action ->
             assertEquals(MediaCommandRouter.Action.PLAY, action)
             transitions++
@@ -156,14 +156,14 @@ class PlaylistTransportTest {
         val dispatch: (MediaCommandRouter.Action) -> Unit = { dispatched.add(it) }
 
         assertTrue(MediaCommandRouter.route(
-            "org.xmasbutton.phase01.media.PLAY", 3, 4, dispatch,
+            "org.xmasbutton.phase01.media.PLAY", "old-publication", "new-publication", dispatch,
         )) // API 28-32 explicit action is recognized before setup-attempt checks.
         assertTrue(dispatched.isEmpty()) // Stale notification must be ignored.
         assertTrue(MediaCommandRouter.route(
-            "org.xmasbutton.phase01.media.NEXT", 4, 4, dispatch,
+            "org.xmasbutton.phase01.media.NEXT", "new-publication", "new-publication", dispatch,
         ))
         assertEquals(listOf(MediaCommandRouter.Action.NEXT), dispatched)
-        assertFalse(MediaCommandRouter.route("unknown", 4, 4, dispatch))
+        assertFalse(MediaCommandRouter.route("unknown", "new-publication", "new-publication", dispatch))
         assertEquals(1, dispatched.size) // One transition per accepted event.
     }
 
@@ -177,8 +177,8 @@ class PlaylistTransportTest {
             listOf(MediaCommandRouter.Action.PLAY, MediaCommandRouter.Action.NEXT),
             MediaControlProjection.notificationActions(playing = false),
         )
-        assertEquals(setOf("pause", "next"), MediaControlProjection.sessionActionNames(playing = true)) // API 33+.
-        assertEquals(setOf("play", "next"), MediaControlProjection.sessionActionNames(playing = false))
+        assertEquals(setOf(MediaControlProjection.SessionAction.PAUSE, MediaControlProjection.SessionAction.NEXT), MediaControlProjection.sessionActions(playing = true)) // API 33+ production projection.
+        assertEquals(setOf(MediaControlProjection.SessionAction.PLAY, MediaControlProjection.SessionAction.NEXT), MediaControlProjection.sessionActions(playing = false))
         assertEquals(MediaControlProjection.Playback.PLAYING, MediaControlProjection.playback(true))
         assertEquals(MediaControlProjection.Playback.INACTIVE, MediaControlProjection.playback(false))
     }
@@ -192,6 +192,45 @@ class PlaylistTransportTest {
             AudioFocusPolicy.Change.TRANSIENT_LOSS,
             AudioFocusPolicy.Change.TRANSIENT_LOSS_CAN_DUCK,
         ).forEach { assertTrue(AudioFocusPolicy.shouldPause(it)) }
+    }
+
+    @Test
+    fun retiredAudioFocusLossCannotPausePlaybackFromANewerRequest() {
+        val identity = AudioFocusIdentity()
+        val factory = FakeFactory()
+        val transport = PlaylistTransport(2, factory)
+        transport.cueFirst()
+        val oldRequest = identity.begin()
+        assertTrue(transport.play()) // Pending intent while the track prepares.
+        identity.retire()
+        val currentRequest = identity.begin()
+
+        assertFalse(identity.dispatch(oldRequest) { transport.pause() })
+        assertTrue(transport.snapshot().wantsPlayback)
+        assertTrue(identity.isCurrent(currentRequest))
+        assertTrue(identity.dispatch(currentRequest) { transport.pause() })
+        assertFalse(transport.snapshot().wantsPlayback)
+    }
+
+    @Test
+    fun sharedGattDecoderAndRouterDriveTheFocusAwareTransportTransition() {
+        val factory = FakeFactory()
+        val transport = PlaylistTransport(2, factory)
+        transport.cueFirst()
+        val expected = UUID.fromString("2206a557-99b7-4176-98f4-d066c053335e")
+        var focusRequests = 0
+        val dispatcher = GattCommandDispatcher(expected, { true }) { command ->
+            ButtonCommandRouter.dispatch(command, transport) {
+                focusRequests++
+                transport.play()
+            }
+        }
+
+        assertTrue(dispatcher.onNotification(expected, byteArrayOf(0x01)))
+        assertEquals(1, focusRequests)
+        assertTrue(transport.snapshot().wantsPlayback)
+        assertEquals(ButtonCommand.NEXT, ButtonCommandDecoder.decode(byteArrayOf(0x02)))
+        assertNull(ButtonCommandDecoder.decode(byteArrayOf(0x02, 0x00)))
     }
 
     @Test
@@ -360,7 +399,9 @@ class PlaylistTransportTest {
         val transport = PlaylistTransport(2, factory)
         transport.cueFirst()
         var current = true
-        val dispatcher = GattCommandDispatcher(expected, { current }, transport::acceptCommand)
+        val dispatcher = GattCommandDispatcher(expected, { current }) {
+            ButtonCommandRouter.dispatch(it, transport) { transport.play() }
+        }
 
         assertFalse(dispatcher.onNotification(other, byteArrayOf(0x01)))
         current = false
@@ -376,7 +417,9 @@ class PlaylistTransportTest {
         val transport = PlaylistTransport(2, factory)
         transport.cueFirst()
         var current = true
-        val dispatcher = GattCommandDispatcher(expected, { current }, transport::acceptCommand)
+        val dispatcher = GattCommandDispatcher(expected, { current }) {
+            ButtonCommandRouter.dispatch(it, transport) { transport.play() }
+        }
         val payload = byteArrayOf(0x02)
 
         assertTrue(dispatcher.onNotification(expected, payload))
@@ -393,6 +436,63 @@ class PlaylistTransportTest {
 
         assertEquals(1, factory.players.single().releases)
         assertEquals(PlaylistTransport.Snapshot(0, false, PlaylistTransport.Phase.IDLE), transport.snapshot())
+    }
+
+    @Test
+    fun synchronousPreparationFailureReturnsRejectedPlayAndPreservesSelectedTrack() {
+        val factory = FakeFactory()
+        val transport = PlaylistTransport(2, factory)
+        transport.cueFirst()
+        factory.players.single().callbacks.prepared()
+        assertTrue(transport.select(1))
+        factory.players.last().callbacks.failed("initial decoder failure")
+        factory.failNextPrepare = true
+
+        assertFalse(transport.play())
+        assertEquals(1, transport.snapshot().trackIndex)
+        assertEquals(PlaylistTransport.Phase.IDLE, transport.snapshot().phase)
+        assertFalse(transport.snapshot().wantsPlayback)
+        assertEquals(1, factory.players.last().releases)
+    }
+
+    @Test
+    fun thrownStartRetiresBrokenPlayerAndPlayCanCreateAReplacement() {
+        val factory = FakeFactory()
+        val errors = mutableListOf<String>()
+        val transport = PlaylistTransport(2, factory, onError = errors::add)
+        transport.cueFirst()
+        val failed = factory.players.single()
+        failed.callbacks.prepared()
+        failed.failOnStart = true
+
+        assertFalse(transport.play())
+        assertEquals(1, failed.releases)
+        assertEquals(PlaylistTransport.Phase.IDLE, transport.snapshot().phase)
+        assertFalse(transport.snapshot().wantsPlayback)
+        assertTrue(errors.any { it.startsWith("Could not start bundled track") })
+
+        assertTrue(transport.play())
+        val retry = factory.players.last()
+        retry.callbacks.prepared()
+        assertTrue(transport.snapshot().confirmedPlaying)
+        assertEquals(1, retry.starts)
+    }
+
+    @Test
+    fun positionReadFailureDoesNotSkipPauseCall() {
+        val factory = FakeFactory()
+        val transport = PlaylistTransport(2, factory)
+        transport.cueFirst()
+        val player = factory.players.single()
+        player.callbacks.prepared()
+        assertTrue(transport.play())
+        player.failOnPositionRead = true
+
+        transport.pause()
+
+        assertEquals(1, player.pauses)
+        assertFalse(transport.snapshot().confirmedPlaying)
+        assertEquals(PlaylistTransport.Phase.PREPARED, transport.snapshot().phase)
     }
 
     @Test
@@ -505,13 +605,25 @@ class PlaylistTransportTest {
         var releases = 0
         var positionMs = 0L
         var failOnRelease = false
+        var failOnStart = false
+        var failOnPause = false
+        var failOnPositionRead = false
 
         override fun prepareAsync() {
             if (failOnPrepare) throw IllegalStateException("prepare failed")
         }
-        override fun start() { starts++ }
-        override fun pause() { pauses++ }
-        override fun currentPositionMs() = positionMs
+        override fun start() {
+            if (failOnStart) throw IllegalStateException("start failed")
+            starts++
+        }
+        override fun pause() {
+            pauses++
+            if (failOnPause) throw IllegalStateException("pause failed")
+        }
+        override fun currentPositionMs(): Long {
+            if (failOnPositionRead) throw IllegalStateException("position unavailable")
+            return positionMs
+        }
         override fun release() {
             releases++
             if (failOnRelease) throw IllegalStateException("release failed")

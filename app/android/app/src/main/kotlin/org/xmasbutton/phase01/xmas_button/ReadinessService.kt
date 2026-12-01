@@ -45,9 +45,11 @@ class ReadinessService : Service() {
     private val trackResourceIds = intArrayOf(R.raw.track_01, R.raw.track_02)
     private val trackTitles = BundledPlaylistCatalog.titles
     private lateinit var transport: PlaylistTransport
-    private lateinit var mediaSession: MediaSession
+    private var mediaSession: MediaSession? = null
+    private var mediaPublicationId: String? = null
     private lateinit var audioManager: AudioManager
-    private lateinit var audioFocusRequest: AudioFocusRequest
+    private var audioFocusRequest: AudioFocusRequest? = null
+    private val audioFocusIdentity = AudioFocusIdentity()
     private var session = 0
     private var started = false
     private var foregroundPromoted = false
@@ -64,23 +66,6 @@ class ReadinessService : Service() {
         super.onCreate()
         instance = this
         audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
-        audioFocusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-            .setAudioAttributes(AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_MEDIA)
-                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                .build())
-            .setOnAudioFocusChangeListener({ focusChange ->
-                main.post { handleAudioFocusChange(focusChange) }
-            }, main)
-            .setAcceptsDelayedFocusGain(false)
-            .build()
-        mediaSession = MediaSession(this, "Xmas Button")
-        mediaSession.setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS or MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS)
-        mediaSession.setCallback(object : MediaSession.Callback() {
-            override fun onPlay() = dispatchMediaAction(MediaCommandRouter.Action.PLAY)
-            override fun onPause() = dispatchMediaAction(MediaCommandRouter.Action.PAUSE)
-            override fun onSkipToNext() = dispatchMediaAction(MediaCommandRouter.Action.NEXT)
-        }, main)
         transport = PlaylistTransport(
             trackCount = trackResourceIds.size,
             playerFactory = PlaylistTransport.PlayerFactory { trackIndex, callbacks ->
@@ -129,10 +114,11 @@ class ReadinessService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (MediaCommandRouter.route(
                 actionName = intent?.action,
-                eventSession = intent?.getIntExtra(EXTRA_MEDIA_SESSION, INVALID_MEDIA_SESSION) ?: INVALID_MEDIA_SESSION,
-                currentSession = session,
+                eventSession = intent?.getStringExtra(EXTRA_MEDIA_SESSION),
+                currentSession = mediaPublicationId,
                 dispatch = ::dispatchMediaAction,
             )) {
+            if (!started) stopSelfResult(startId)
             return START_NOT_STICKY
         }
         val attemptId = intent?.getLongExtra(EXTRA_ATTEMPT_ID, INVALID_ATTEMPT_ID)
@@ -273,7 +259,7 @@ class ReadinessService : Service() {
             if (status != BluetoothGatt.GATT_SUCCESS) { fail("CCCD subscription failed ($status)"); return }
             clearTimeout()
             Log.i(TAG, "CCCD subscription succeeded")
-            prepareAudio(token)
+            state("Ready", "Button connected · offline playlist ready")
         }
 
         @Suppress("DEPRECATION")
@@ -297,31 +283,13 @@ class ReadinessService : Service() {
             isCurrentSession = { current(token, sourceGatt) },
             dispatch = ::dispatchButtonCommand,
         )
-        if (dispatcher.onNotification(characteristicUuid, value) && value.size == 1) {
-            Log.i(TAG, "Handled command 0x%02x".format(value[0]))
+        if (dispatcher.onNotification(characteristicUuid, value)) {
+            Log.i(TAG, "Handled command 0x%02x".format(value.firstOrNull() ?: 0))
         }
     }
 
-    private fun prepareAudio(token: Int) {
-        if (token != session) return
-        if (transport.snapshot().phase == PlaylistTransport.Phase.IDLE) transport.cueFirst()
-        if (transport.snapshot().phase == PlaylistTransport.Phase.PREPARED) {
-            state("Ready", "Button connected · offline playlist ready")
-        }
-    }
-
-    private fun dispatchButtonCommand(bytes: ByteArray): Boolean {
-        if (bytes.size != 1) return false
-        when (bytes[0]) {
-            0x01.toByte() -> {
-                if (transport.snapshot().wantsPlayback) transport.pause()
-                else playWithAudioFocus()
-            }
-            0x02.toByte() -> transport.next()
-            0x04.toByte() -> transport.stopAndCueFirst()
-            else -> return false
-        }
-        return true
+    private fun dispatchButtonCommand(command: ButtonCommand): Boolean {
+        return ButtonCommandRouter.dispatch(command, transport, ::playWithAudioFocus)
     }
 
     private fun dispatchMediaAction(action: MediaCommandRouter.Action) {
@@ -358,17 +326,35 @@ class ReadinessService : Service() {
     }
 
     private fun requestAudioFocus(): Boolean {
-        val result = audioManager.requestAudioFocus(audioFocusRequest)
-        if (result != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return false
+        if (audioFocusRequest != null && audioFocusIdentity.activeId != null) return true
+        val requestId = audioFocusIdentity.begin()
+        val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                .build())
+            .setOnAudioFocusChangeListener({ focusChange -> handleAudioFocusChange(requestId, focusChange) }, main)
+            .setAcceptsDelayedFocusGain(false)
+            .build()
+        audioFocusRequest = request
+        val result = audioManager.requestAudioFocus(request)
+        if (result != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+            audioFocusIdentity.retire()
+            audioFocusRequest = null
+            return false
+        }
         playerError = null
         return true
     }
 
     private fun abandonAudioFocus() {
-        audioManager.abandonAudioFocusRequest(audioFocusRequest)
+        val request = audioFocusRequest ?: return
+        audioFocusIdentity.retire()
+        audioFocusRequest = null
+        audioManager.abandonAudioFocusRequest(request)
     }
 
-    private fun handleAudioFocusChange(change: Int) {
+    private fun handleAudioFocusChange(requestId: Long, change: Int) {
         val transition = when (change) {
             AudioManager.AUDIOFOCUS_GAIN -> AudioFocusPolicy.Change.GAIN
             AudioManager.AUDIOFOCUS_LOSS -> AudioFocusPolicy.Change.LOSS
@@ -376,8 +362,11 @@ class ReadinessService : Service() {
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> AudioFocusPolicy.Change.TRANSIENT_LOSS_CAN_DUCK
             else -> AudioFocusPolicy.Change.OTHER
         }
-        if (AudioFocusPolicy.shouldPause(transition) && transport.snapshot().confirmedPlaying) {
-            transport.pause()
+        audioFocusIdentity.dispatch(requestId) {
+            if (AudioFocusPolicy.shouldPause(transition)) {
+                transport.pause()
+                abandonAudioFocus()
+            }
         }
     }
 
@@ -401,46 +390,84 @@ class ReadinessService : Service() {
     private fun publishMediaSurface(snapshot: PlaylistTransport.Snapshot) {
         val title = trackTitles[snapshot.trackIndex]
         val actions = MediaControlProjection.notificationActions(snapshot.confirmedPlaying)
-        mediaSession.setMetadata(MediaMetadata.Builder()
+        val activeSession = ensureMediaSession()
+        activeSession.setMetadata(MediaMetadata.Builder()
             .putString(MediaMetadata.METADATA_KEY_TITLE, title)
             .putString(MediaMetadata.METADATA_KEY_ARTIST, "Xmas Button")
             .build())
-        val playbackActions = PlaybackState.ACTION_SKIP_TO_NEXT or
-            if (snapshot.confirmedPlaying) PlaybackState.ACTION_PAUSE else PlaybackState.ACTION_PLAY
-        mediaSession.setPlaybackState(PlaybackState.Builder()
+        val playbackActions = MediaControlProjection.sessionActions(snapshot.confirmedPlaying).fold(0L) { flags, action ->
+            flags or when (action) {
+                MediaControlProjection.SessionAction.PLAY -> PlaybackState.ACTION_PLAY
+                MediaControlProjection.SessionAction.PAUSE -> PlaybackState.ACTION_PAUSE
+                MediaControlProjection.SessionAction.NEXT -> PlaybackState.ACTION_SKIP_TO_NEXT
+            }
+        }
+        activeSession.setPlaybackState(PlaybackState.Builder()
             .setActions(playbackActions)
-            .setState(PlaybackState.STATE_PLAYING, snapshot.positionMs, 1f)
+            .setState(when (MediaControlProjection.playback(snapshot.confirmedPlaying)) {
+                MediaControlProjection.Playback.PLAYING -> PlaybackState.STATE_PLAYING
+                MediaControlProjection.Playback.INACTIVE -> PlaybackState.STATE_PAUSED
+            }, snapshot.positionMs, 1f)
             .build())
-        mediaSession.isActive = true
+        activeSession.isActive = true
         val mediaNotification = mediaNotification(title, actions)
         if (foregroundPromoted) promoteMediaForeground(mediaNotification)
+        mediaPublicationId?.let { getSystemService(NOTIFICATION_SERVICE).let { manager ->
+            (manager as NotificationManager).cancel(READINESS_NOTIFICATION_ID)
+        } }
     }
 
     private fun hideMediaSurface(snapshot: PlaylistTransport.Snapshot) {
-        if (!::mediaSession.isInitialized) return
-        mediaSession.setPlaybackState(PlaybackState.Builder()
+        val oldSession = mediaSession
+        oldSession?.setPlaybackState(PlaybackState.Builder()
             .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_SKIP_TO_NEXT)
             .setState(PlaybackState.STATE_PAUSED, snapshot.positionMs, 0f)
             .build())
-        mediaSession.isActive = false
-        if (foregroundPromoted) promoteConnectedForeground(notification(readinessDetail))
+        oldSession?.isActive = false
+        oldSession?.release()
+        mediaSession = null
+        mediaPublicationId = null
+        if (foregroundPromoted) {
+            promoteConnectedForeground(notification(readinessDetail))
+            (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).cancel(MEDIA_NOTIFICATION_ID)
+        }
+    }
+
+    private fun ensureMediaSession(): MediaSession {
+        mediaSession?.let { return it }
+        val publicationId = UUID.randomUUID().toString()
+        mediaPublicationId = publicationId
+        return MediaSession(this, "Xmas Button").also { created ->
+            created.setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS or MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS)
+            created.setCallback(object : MediaSession.Callback() {
+                private fun dispatchIfCurrent(action: MediaCommandRouter.Action) {
+                    if (mediaPublicationId == publicationId && mediaSession === created && transport.snapshot().confirmedPlaying) {
+                        dispatchMediaAction(action)
+                    }
+                }
+                override fun onPlay() = dispatchIfCurrent(MediaCommandRouter.Action.PLAY)
+                override fun onPause() = dispatchIfCurrent(MediaCommandRouter.Action.PAUSE)
+                override fun onSkipToNext() = dispatchIfCurrent(MediaCommandRouter.Action.NEXT)
+            }, main)
+            mediaSession = created
+        }
     }
 
     private fun promoteMediaForeground(notification: Notification) {
         if (Build.VERSION.SDK_INT >= 29) {
-            startForeground(NOTIFICATION_ID, notification,
+            startForeground(MEDIA_NOTIFICATION_ID, notification,
                 android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
         } else {
-            startForeground(NOTIFICATION_ID, notification)
+            startForeground(MEDIA_NOTIFICATION_ID, notification)
         }
     }
 
     private fun promoteConnectedForeground(notification: Notification) {
         if (Build.VERSION.SDK_INT >= 29) {
-            startForeground(NOTIFICATION_ID, notification,
+            startForeground(READINESS_NOTIFICATION_ID, notification,
                 android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
         } else {
-            startForeground(NOTIFICATION_ID, notification)
+            startForeground(READINESS_NOTIFICATION_ID, notification)
         }
     }
 
@@ -495,8 +522,10 @@ class ReadinessService : Service() {
         val previousStatus = currentState["status"]
         disposeSession()
         if (previousStatus != "Error") state("Inactive", "Readiness service stopped")
-        if (::mediaSession.isInitialized) mediaSession.release()
-        if (::audioFocusRequest.isInitialized) abandonAudioFocus()
+        mediaSession?.release()
+        mediaSession = null
+        mediaPublicationId = null
+        abandonAudioFocus()
         if (instance === this) instance = null
         super.onDestroy()
     }
@@ -567,7 +596,7 @@ class ReadinessService : Service() {
             builder.addAction(Notification.Action.Builder(icon, label, mediaActionPendingIntent(action)).build())
         }
         builder.setStyle(Notification.MediaStyle()
-            .setMediaSession(mediaSession.sessionToken)
+            .setMediaSession(checkNotNull(mediaSession).sessionToken)
             .setShowActionsInCompactView(0, 1))
         return builder.build()
     }
@@ -580,17 +609,18 @@ class ReadinessService : Service() {
         }
         val intent = Intent(this, ReadinessService::class.java)
             .setAction(actionName)
-            .putExtra(EXTRA_MEDIA_SESSION, session)
-        return PendingIntent.getService(this, session * 10 + action.ordinal + 1, intent,
+            .putExtra(EXTRA_MEDIA_SESSION, mediaPublicationId)
+            .setData(android.net.Uri.parse("xmasbutton://media/$mediaPublicationId/$actionName"))
+        return PendingIntent.getService(this, action.ordinal + 1, intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
     companion object {
         private const val TAG = "XmasReadiness"
         private const val CHANNEL_ID = "xmas_button_readiness"
-        private const val NOTIFICATION_ID = 42
+        private const val READINESS_NOTIFICATION_ID = 42
+        private const val MEDIA_NOTIFICATION_ID = 43
         private const val INVALID_ATTEMPT_ID = -1L
-        private const val INVALID_MEDIA_SESSION = -1
         const val EXTRA_ATTEMPT_ID = "org.xmasbutton.phase01.extra.ATTEMPT_ID"
         const val EXTRA_MEDIA_SESSION = "org.xmasbutton.phase01.extra.MEDIA_SESSION"
         const val ACTION_START = "org.xmasbutton.phase01.action.START"

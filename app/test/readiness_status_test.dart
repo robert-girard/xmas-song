@@ -21,6 +21,7 @@ void main() {
     late List<MethodCall> mediaCommands;
     late bool playAvailable;
     late bool playAccepted;
+    late bool permissionGranted;
 
     setUp(() {
       startCount = 0;
@@ -49,12 +50,16 @@ void main() {
       mediaCommands = [];
       playAvailable = true;
       playAccepted = true;
+      permissionGranted = true;
 
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         ..setMockMethodCallHandler(_permissions, (call) async {
           if (call.method == 'requestPermissions') {
             final requested = (call.arguments as List).cast<int>();
-            return {for (final permission in requested) permission: 1};
+            return {
+              for (final permission in requested)
+                permission: permissionGranted ? 1 : 0,
+            };
           }
           if (call.method == 'checkPermissionStatus') return 1;
           return null;
@@ -180,12 +185,42 @@ void main() {
       expect(find.text('Starting'), findsOneWidget);
     });
 
+    testWidgets(
+      'permission recovery keeps the native playlist through resume',
+      (tester) async {
+        permissionGranted = false;
+        mediaSnapshot = {
+          ...mediaSnapshot,
+          'status': 'Inactive',
+          'detail': 'Tap Set up button to begin',
+        };
+        snapshotResult = () async => mediaSnapshot;
+        await tester.pumpWidget(const XmasButtonApp());
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Set up button'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Permission needed'), findsOneWidget);
+        expect(find.text('Jingle Bells'), findsNWidgets(2));
+        expect(find.text('Deck the Halls'), findsOneWidget);
+
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Permission needed'), findsOneWidget);
+        expect(find.text('Jingle Bells'), findsNWidgets(2));
+        expect(find.text('Deck the Halls'), findsOneWidget);
+      },
+    );
+
     testWidgets('clears Ready after link loss and refreshes an attached page', (
       tester,
     ) async {
       snapshotResult = () async => {
         'status': 'Ready',
         'detail': 'Button connected · track ready offline',
+        'transportAvailable': true,
       };
       await tester.pumpWidget(const XmasButtonApp());
       await tester.pumpAndSettle();
@@ -197,6 +232,8 @@ void main() {
       expect(find.text('Error'), findsOneWidget);
       expect(find.text('Ready'), findsNothing);
       expect(find.text('Button disconnected'), findsOneWidget);
+      expect(find.text('Close and reopen Xmas Button.'), findsNothing);
+      expect(find.text('Close and reopen Xmas Button.'), findsNothing);
 
       await tester.tap(find.text('Retry setup'));
       await tester.pumpAndSettle();
@@ -471,6 +508,7 @@ void main() {
       expect(find.text('Tap Retry setup to try again.'), findsOneWidget);
       expect(find.text('Retry setup'), findsOneWidget);
       expect(find.textContaining('Tap Play to prepare'), findsNothing);
+      expect(find.text('Close and reopen Xmas Button.'), findsNothing);
     });
 
     testWidgets(

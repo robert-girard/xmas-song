@@ -44,7 +44,6 @@ class _SetupPageState extends State<SetupPage> with WidgetsBindingObserver {
   bool _preserveRecoveryUntilNativeProgress = false;
   bool _mediaCommandBusy = false;
   bool _playUnavailable = false;
-  bool _wasTransportAvailable = false;
   int _nativeRevision = 0;
   int _snapshotRequest = 0;
 
@@ -70,22 +69,23 @@ class _SetupPageState extends State<SetupPage> with WidgetsBindingObserver {
     if (!mounted || state['status'] is! String || state['detail'] is! String) {
       return;
     }
-    if (_preserveRecoveryUntilNativeProgress &&
-        !_isNativeProgressStatus(state['status'] as String)) {
-      return;
-    }
-    _preserveRecoveryUntilNativeProgress = false;
+    final keepLocalRecovery =
+        _preserveRecoveryUntilNativeProgress &&
+        !_isNativeProgressStatus(state['status'] as String);
+    if (!keepLocalRecovery) _preserveRecoveryUntilNativeProgress = false;
     _nativeRevision++;
     setState(() {
-      _state = {..._state, ...state};
+      _state = {
+        ..._state,
+        ...state,
+        if (keepLocalRecovery) ...{
+          'status': _state['status'],
+          'detail': _state['detail'],
+        },
+      };
       if (state['status'] == 'Ready') _settingsRequired = false;
       if (state['available'] == true || state['transportAvailable'] == true) {
         _playUnavailable = false;
-        _wasTransportAvailable = true;
-      } else if (_wasTransportAvailable &&
-          state.containsKey('transportAvailable') &&
-          state['transportAvailable'] == false) {
-        _playUnavailable = true;
       }
     });
   }
@@ -273,7 +273,7 @@ class _SetupPageState extends State<SetupPage> with WidgetsBindingObserver {
     _nativeRevision++;
     _preserveRecoveryUntilNativeProgress = true;
     setState(() {
-      _state = {'status': status, 'detail': detail};
+      _state = {..._state, 'status': status, 'detail': detail};
       _settingsRequired = access.permanentlyDenied || retainSettingsOption;
     });
   }
@@ -361,7 +361,7 @@ class _SetupPageState extends State<SetupPage> with WidgetsBindingObserver {
     _nativeRevision++;
     _preserveRecoveryUntilNativeProgress = true;
     setState(() {
-      _state = {'status': status, 'detail': detail};
+      _state = {..._state, 'status': status, 'detail': detail};
       _settingsRequired = settingsRequired;
     });
   }

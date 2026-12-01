@@ -64,12 +64,12 @@ internal class PlaylistTransport(
 
     /** Returns false without changing state for malformed, unknown, or retired values. */
     fun acceptCommand(bytes: ByteArray): Boolean {
-        if (disposed || bytes.size != 1) return false
-        when (bytes[0]) {
-            PLAY_PAUSE -> toggle()
-            NEXT -> next()
-            STOP -> stopAndCueFirst()
-            else -> return false
+        if (disposed) return false
+        when (ButtonCommandDecoder.decode(bytes)) {
+            ButtonCommand.PLAY_PAUSE -> toggle()
+            ButtonCommand.NEXT -> next()
+            ButtonCommand.STOP -> stopAndCueFirst()
+            null -> return false
         }
         return true
     }
@@ -87,13 +87,10 @@ internal class PlaylistTransport(
                 current.start()
                 confirmedPlaying = true
             } catch (e: Exception) {
-                wantsPlayback = false
-                confirmedPlaying = false
-                onError("Could not apply playback command: ${e.message}")
+                retireAfterCommandFailure(current, "Could not start bundled track: ${e.message}")
             }
         } else if (phase == Phase.IDLE || current == null && phase != Phase.PREPARING) {
-            prepareCurrent()
-            return true
+            return prepareCurrent()
         }
         publish()
         return wantsPlayback
@@ -103,11 +100,11 @@ internal class PlaylistTransport(
         wantsPlayback = false
         val current = player
         if (confirmedPlaying && current != null) {
+            lastPositionMs = runCatching { current.currentPositionMs() }.getOrDefault(lastPositionMs)
             try {
-                lastPositionMs = current.currentPositionMs()
                 current.pause()
             } catch (e: Exception) {
-                onError("Could not apply playback command: ${e.message}")
+                retireAfterCommandFailure(current, "Could not pause bundled track: ${e.message}")
             }
         }
         confirmedPlaying = false
@@ -151,8 +148,8 @@ internal class PlaylistTransport(
         publish()
     }
 
-    private fun prepareCurrent() {
-        if (disposed) return
+    private fun prepareCurrent(): Boolean {
+        if (disposed) return false
         generation++
         val currentGeneration = generation
         val retired = player
@@ -165,9 +162,9 @@ internal class PlaylistTransport(
                 wantsPlayback = false
                 publish()
             }
-            return
+            return false
         }
-        if (currentGeneration != generation) return
+        if (currentGeneration != generation) return false
         publish()
 
         var candidate: Player? = null
@@ -178,12 +175,10 @@ internal class PlaylistTransport(
                     phase = Phase.PREPARED
                     if (wantsPlayback) {
                         try {
-                            player?.start()
+                            player?.start() ?: throw IllegalStateException("Player was retired before playback started")
                             confirmedPlaying = true
                         } catch (e: Exception) {
-                            wantsPlayback = false
-                            confirmedPlaying = false
-                            onError("Could not start bundled track: ${e.message}")
+                            retireAfterCommandFailure(player, "Could not start bundled track: ${e.message}")
                         }
                     }
                     publish()
@@ -226,17 +221,30 @@ internal class PlaylistTransport(
             candidate = replacement
             player = replacement
             replacement.prepareAsync()
+            return currentGeneration == generation
         } catch (e: Exception) {
             val failedPlayer = candidate
             player = null
-            if (!safelyRelease(failedPlayer)) return
-            if (currentGeneration != generation) return
             phase = Phase.IDLE
             wantsPlayback = false
             confirmedPlaying = false
+            safelyRelease(failedPlayer)
+            if (currentGeneration != generation) return false
             publish()
             onError("Could not prepare bundled track: ${e.message}")
+            return false
         }
+    }
+
+    private fun retireAfterCommandFailure(failed: Player?, message: String) {
+        if (failed == null || player !== failed) return
+        player = null
+        phase = Phase.IDLE
+        wantsPlayback = false
+        confirmedPlaying = false
+        safelyRelease(failed)
+        publish()
+        onError(message)
     }
 
     private fun isCurrent(expectedGeneration: Long): Boolean =
@@ -254,11 +262,6 @@ internal class PlaylistTransport(
 
     private fun publish() = onChanged(snapshot())
 
-    private companion object {
-        const val PLAY_PAUSE = 0x01.toByte()
-        const val NEXT = 0x02.toByte()
-        const val STOP = 0x04.toByte()
-    }
 }
 
 /** A new preparation attempt supersedes a previously displayed player failure. */
@@ -271,22 +274,54 @@ internal object PlayerErrorProjection {
 internal class GattCommandDispatcher(
     private val expectedCharacteristic: java.util.UUID,
     private val isCurrentSession: () -> Boolean,
-    private val dispatch: (ByteArray) -> Boolean,
+    private val dispatch: (ButtonCommand) -> Boolean,
 ) {
     fun onNotification(characteristic: java.util.UUID, value: ByteArray): Boolean {
         if (!isCurrentSession() || characteristic != expectedCharacteristic) return false
-        return dispatch(value.copyOf())
+        val command = ButtonCommandDecoder.decode(value.copyOf()) ?: return false
+        return dispatch(command)
     }
 }
 
-/** Routes API 28-32 service notification actions and MediaSession callbacks through one seam. */
+internal enum class ButtonCommand { PLAY_PAUSE, NEXT, STOP }
+
+/** The same opcode decoder is used by the service's GATT path and transport tests. */
+internal object ButtonCommandDecoder {
+    fun decode(bytes: ByteArray): ButtonCommand? {
+        if (bytes.size != 1) return null
+        return when (bytes[0]) {
+            0x01.toByte() -> ButtonCommand.PLAY_PAUSE
+            0x02.toByte() -> ButtonCommand.NEXT
+            0x04.toByte() -> ButtonCommand.STOP
+            else -> null
+        }
+    }
+}
+
+/** Service and JVM tests share this focus-injected, serialized button transition. */
+internal object ButtonCommandRouter {
+    fun dispatch(
+        command: ButtonCommand,
+        transport: PlaylistTransport,
+        play: () -> Boolean = transport::play,
+    ): Boolean = when (command) {
+        ButtonCommand.PLAY_PAUSE -> if (transport.snapshot().wantsPlayback) {
+            transport.pause()
+            true
+        } else play()
+        ButtonCommand.NEXT -> { transport.next(); true }
+        ButtonCommand.STOP -> { transport.stopAndCueFirst(); true }
+    }
+}
+
+/** Routes legacy service actions through the exact media publication that created them. */
 internal object MediaCommandRouter {
     enum class Action { PLAY, PAUSE, NEXT }
 
     fun route(
         actionName: String?,
-        eventSession: Int,
-        currentSession: Int,
+        eventSession: String?,
+        currentSession: String?,
         dispatch: (Action) -> Unit,
     ): Boolean {
         val action = when (actionName) {
@@ -295,7 +330,7 @@ internal object MediaCommandRouter {
             "org.xmasbutton.phase01.media.NEXT" -> Action.NEXT
             else -> return false
         }
-        if (eventSession == currentSession) dispatch(action)
+        if (eventSession != null && eventSession == currentSession) dispatch(action)
         return true
     }
 }
@@ -303,6 +338,7 @@ internal object MediaCommandRouter {
 /** Deterministic projection shared by legacy notification actions and API 33+ session state. */
 internal object MediaControlProjection {
     enum class Playback { INACTIVE, PLAYING }
+    enum class SessionAction { PLAY, PAUSE, NEXT }
 
     fun playback(playing: Boolean) = if (playing) Playback.PLAYING else Playback.INACTIVE
 
@@ -311,10 +347,26 @@ internal object MediaControlProjection {
         MediaCommandRouter.Action.NEXT,
     )
 
-    fun sessionActionNames(playing: Boolean): Set<String> = setOf(
-        if (playing) "pause" else "play",
-        "next",
+    fun sessionActions(playing: Boolean): Set<SessionAction> = setOf(
+        if (playing) SessionAction.PAUSE else SessionAction.PLAY,
+        SessionAction.NEXT,
     )
+}
+
+/** Identity of the current audio-focus request; retired callbacks cannot stop newer playback. */
+internal class AudioFocusIdentity {
+    private var nextId = 0L
+    var activeId: Long? = null
+        private set
+
+    fun begin(): Long = (++nextId).also { activeId = it }
+    fun isCurrent(id: Long) = activeId == id
+    fun dispatch(id: Long, callback: () -> Unit): Boolean {
+        if (!isCurrent(id)) return false
+        callback()
+        return true
+    }
+    fun retire() { activeId = null }
 }
 
 internal object AudioFocusPolicy {
