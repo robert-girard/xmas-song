@@ -5,10 +5,10 @@ current_phase_name: Visible Media Experience
 current_plan: Not started
 status: planning
 stopped_at: Phase 02 complete, ready to plan Phase 3
-last_updated: "2026-12-01T03:11:25.079Z"
+last_updated: "2026-12-01T15:03:51.087Z"
 last_activity: 2026-11-30
 last_activity_desc: Phase 02 complete, transitioned to Phase 3
-state_head: 31235eaadd1bca0a4e33fa1ca295a5f8bc83484f
+state_head: 7db178b713000fffe18820231cf85bf5507c941d
 progress:
   total_phases: 4
   completed_phases: 2
@@ -108,6 +108,7 @@ None yet.
 | 261130-dep | Build ESP32 and Android artifacts on main | 2026-11-30 | 3107245 | [261130-dep-build-esp32-and-android-artifacts-on-mai](./quick/261130-dep-build-esp32-and-android-artifacts-on-mai/) |
 | 261130-h1l | Repair and verify main artifact builds | 2026-11-30 | 1634aab | [261130-h1l-repair-and-verify-main-artifact-builds](./quick/261130-h1l-repair-and-verify-main-artifact-builds/) |
 | 261130-jrq | Run app tests before CI uploads | 2026-11-30 | 4c76798 | [261130-jrq-run-app-tests-before-ci-uploads](./quick/261130-jrq-run-app-tests-before-ci-uploads/) |
+| 4 | Run build and test checks on pull requests | 2026-12-01 | 7db178b | — |
 
 ## Deferred Items
 
