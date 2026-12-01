@@ -18,20 +18,20 @@ Show the button connection and complete bundled song list in the Android app. Le
 
 ### Song selection
 
-- **D-01** Tapping a song while paused or stopped cues the beginning of that song and waits for Play. Play from the app or a short press on the connected button starts the cued song.
-- **D-02** Apply the same playback-state preservation as Phase 2 Next when a song is selected during playback. Switch to the selected song from the beginning and continue playing. This carries forward the existing transport behavior.
-- **D-03** Keep the bundled order. Stop and natural completion of the last song return the playlist to the beginning for the next Play.
+- **D-01:** Tapping a song while paused or stopped cues the beginning of that song and waits for Play. Play from the app or a short press on the connected button starts the cued song.
+- **D-02:** Apply the same playback-state preservation as Phase 2 Next when a song is selected during playback. Switch to the selected song from the beginning and continue playing. This carries forward the existing transport behavior.
+- **D-03:** Keep the bundled order. Stop and natural completion of the last song return the playlist to the beginning for the next Play.
 
 ### App layout
 
-- **D-04** Show button connection status above the complete song list. Highlight the current or cued song in the list, including when paused or stopped. Use a visual treatment that distinguishes the selection and an accessible selected state.
-- **D-05** Provide Stop in the app. It performs the same Stop and reset as the physical long press. Provide a way to play a cued song from the app.
+- **D-04:** Show button connection status above the complete song list. Highlight the current or cued song in the list, including when paused or stopped. Use a visual treatment that distinguishes the selection and an accessible selected state.
+- **D-05:** Provide Stop in the app. It performs the same Stop and reset as the physical long press. Provide a way to play a cued song from the app.
 
 ### Android media controls
 
-- **D-06** During playback, show the current song and standard transport controls in Android's media notification and lock screen. Keep metadata and controls synchronized with playback changes from the app and the physical button.
-- **D-07** Hide the Android media player when paused. Treat Stop and natural end of the playlist as inactive playback as well. Keep BLE readiness independent of media control visibility so a short press still works when locked.
-- **D-08** Plan for Play/Pause and Next on Android's media surfaces. Stop is provided in the app and by the physical button. The planner should verify what the Android 9 demo device exposes and how newer Android versions display the controls.
+- **D-06:** During playback, show the current song and standard transport controls in Android's media notification and lock screen. Keep metadata and controls synchronized with playback changes from the app and the physical button.
+- **D-07:** Hide the Android media player when paused. Treat Stop and natural end of the playlist as inactive playback as well. Keep BLE readiness independent of media control visibility so a short press still works when locked.
+- **D-08:** Plan for Play/Pause and Next on Android's media surfaces. Stop is provided in the app and by the physical button. The planner should verify what the Android 9 demo device exposes and how newer Android versions display the controls.
 
 </decisions>
 
