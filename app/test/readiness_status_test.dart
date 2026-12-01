@@ -19,6 +19,8 @@ void main() {
     late Future<Map<String, dynamic>?> Function()? snapshotResult;
     late Map<String, dynamic> mediaSnapshot;
     late List<MethodCall> mediaCommands;
+    late bool playAvailable;
+    late bool playAccepted;
 
     setUp(() {
       startCount = 0;
@@ -45,6 +47,8 @@ void main() {
         'trackError': null,
       };
       mediaCommands = [];
+      playAvailable = true;
+      playAccepted = true;
 
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         ..setMockMethodCallHandler(_permissions, (call) async {
@@ -81,9 +85,9 @@ void main() {
               mediaCommands.add(call);
               mediaSnapshot = {
                 ...mediaSnapshot,
-                'playing': true,
-                'accepted': true,
-                'available': true,
+                'playing': playAccepted,
+                'accepted': playAccepted,
+                'available': playAvailable,
               };
               return mediaSnapshot;
             case 'pause':
@@ -308,6 +312,208 @@ void main() {
               .hasFlag(SemanticsFlag.isSelected),
           isTrue,
         );
+      },
+    );
+
+    testWidgets('shows the approved empty playlist recovery state', (
+      tester,
+    ) async {
+      mediaSnapshot = {
+        ...mediaSnapshot,
+        'catalog': <Map<String, dynamic>>[],
+        'status': 'Error',
+        'detail': 'Button disconnected',
+      };
+      snapshotResult = () async => mediaSnapshot;
+      await tester.pumpWidget(const XmasButtonApp());
+      await tester.pump();
+
+      expect(find.text('No songs available'), findsOneWidget);
+      expect(
+        find.text(
+          'The bundled playlist could not be loaded. Restart the app to try again.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+        isNull,
+      );
+    });
+
+    testWidgets('keeps duplicate labels independently selectable by index', (
+      tester,
+    ) async {
+      mediaSnapshot = {
+        ...mediaSnapshot,
+        'catalog': [
+          {'index': 0, 'title': 'Carol of the Bells'},
+          {'index': 1, 'title': 'Carol of the Bells'},
+        ],
+        'trackIndex': 1,
+        'status': 'Ready',
+        'transportAvailable': true,
+        'playerPhase': 'PREPARED',
+      };
+      snapshotResult = () async => mediaSnapshot;
+      await tester.pumpWidget(const XmasButtonApp());
+      await tester.pumpAndSettle();
+
+      final rows = tester.widgetList<ListTile>(find.byType(ListTile)).toList();
+      expect(rows, hasLength(2));
+      expect(rows.map((row) => row.selected), [false, true]);
+      expect(
+        tester
+            .getSemantics(find.byType(ListTile).at(1))
+            .hasFlag(SemanticsFlag.isSelected),
+        isTrue,
+      );
+
+      await tester.ensureVisible(find.byType(ListTile).first);
+      await tester.tap(find.byType(ListTile).first);
+      await tester.pumpAndSettle();
+      expect((mediaCommands.single.arguments as Map)['index'], 0);
+      expect(
+        tester
+            .widgetList<ListTile>(find.byType(ListTile))
+            .map((row) => row.selected),
+        [true, false],
+      );
+    });
+
+    testWidgets('renders and selects the sole bundled track', (tester) async {
+      mediaSnapshot = {
+        ...mediaSnapshot,
+        'catalog': [
+          {'index': 0, 'title': 'Jingle Bells'},
+        ],
+        'status': 'Ready',
+        'transportAvailable': true,
+        'playerPhase': 'PREPARED',
+      };
+      snapshotResult = () async => mediaSnapshot;
+      await tester.pumpWidget(const XmasButtonApp());
+      await tester.pumpAndSettle();
+
+      final onlyTrackRow = find.byType(ListTile);
+      expect(tester.widgetList<ListTile>(onlyTrackRow), hasLength(1));
+      await tester.ensureVisible(onlyTrackRow.first);
+      await tester.tap(onlyTrackRow.first);
+      await tester.pumpAndSettle();
+      expect((mediaCommands.single.arguments as Map)['index'], 0);
+      expect(
+        tester
+            .getSemantics(onlyTrackRow.first)
+            .hasFlag(SemanticsFlag.isSelected),
+        isTrue,
+      );
+    });
+
+    testWidgets(
+      'keeps Play disabled during preparation and permits a failed-track retry',
+      (tester) async {
+        mediaSnapshot = {
+          ...mediaSnapshot,
+          'status': 'Ready',
+          'detail': 'Button connected',
+          'transportAvailable': true,
+          'playerPhase': 'PREPARING',
+          'trackError': null,
+        };
+        snapshotResult = () async => mediaSnapshot;
+        await tester.pumpWidget(const XmasButtonApp());
+        await tester.pump();
+
+        final play = tester.widget<FilledButton>(find.byType(FilledButton));
+        expect(play.onPressed, isNull);
+        expect(find.byType(LinearProgressIndicator), findsOneWidget);
+
+        await _emitState({
+          ...mediaSnapshot,
+          'playerPhase': 'IDLE',
+          'trackError': 'Decoder rejected the bundled file',
+        });
+        await tester.pump();
+        expect(
+          tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+          isNotNull,
+        );
+        expect(
+          find.text(
+            'Could not play Jingle Bells. Tap Play to prepare this song again.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Decoder rejected the bundled file'), findsOneWidget);
+
+        playAvailable = false;
+        playAccepted = false;
+        await tester.ensureVisible(find.text('Play'));
+        await tester.tap(find.text('Play'));
+        await tester.pump();
+        await tester.pump();
+        expect(find.text('Close and reopen Xmas Button.'), findsOneWidget);
+      },
+    );
+
+    testWidgets('shows BLE detail with a separate setup retry', (tester) async {
+      mediaSnapshot = {
+        ...mediaSnapshot,
+        'status': 'Error',
+        'detail': 'Button disconnected',
+        'transportAvailable': false,
+      };
+      snapshotResult = () async => mediaSnapshot;
+      await tester.pumpWidget(const XmasButtonApp());
+      await tester.pumpAndSettle();
+
+      expect(find.text('Button disconnected'), findsOneWidget);
+      expect(find.text('Tap Retry setup to try again.'), findsOneWidget);
+      expect(find.text('Retry setup'), findsOneWidget);
+      expect(find.textContaining('Tap Play to prepare'), findsNothing);
+    });
+
+    testWidgets(
+      'wraps long native details and keeps readiness visible while the list scrolls',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 480);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final longTitle = 'Deck the Halls ' * 12;
+        final longDetail = 'A detailed native player failure ' * 8;
+        mediaSnapshot = {
+          ...mediaSnapshot,
+          'catalog': [
+            {'index': 0, 'title': longTitle},
+            {'index': 1, 'title': 'Jingle Bells'},
+          ],
+          'trackIndex': 0,
+          'status': 'Ready',
+          'detail': 'Button connected · ${'status detail ' * 8}',
+          'transportAvailable': true,
+          'playerPhase': 'IDLE',
+          'trackError': longDetail,
+        };
+        snapshotResult = () async => mediaSnapshot;
+        await tester.pumpWidget(const XmasButtonApp());
+        await tester.pumpAndSettle();
+
+        expect(find.text('Xmas Button'), findsOneWidget);
+        expect(find.text('Ready'), findsOneWidget);
+        expect(find.textContaining(longTitle.trim()), findsWidgets);
+        expect(find.textContaining(longDetail.trim()), findsOneWidget);
+        await tester.drag(find.byType(Scrollable).last, const Offset(0, -900));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Xmas Button'), findsOneWidget);
+        expect(find.text('Ready'), findsOneWidget);
+        expect(
+          tester.getRect(find.text('Ready')).top,
+          greaterThanOrEqualTo(tester.getRect(find.byType(AppBar)).bottom),
+        );
+        expect(tester.takeException(), isNull);
+        expect(find.byType(Scrollable), findsOneWidget);
       },
     );
   });

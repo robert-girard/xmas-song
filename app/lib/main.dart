@@ -457,32 +457,12 @@ class _SetupPageState extends State<SetupPage> with WidgetsBindingObserver {
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 480),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Image.asset(
-                    'assets/xmas-present.png',
-                    width: 64,
-                    height: 64,
-                    fit: BoxFit.contain,
-                    semanticLabel: 'Christmas present',
-                  ),
-                  const SizedBox(height: 20),
-                  const Text(
-                    'Ready for Christmas music?',
-                    style: TextStyle(fontSize: 24, fontWeight: FontWeight.w600),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'Bluetooth access lets this phone find the household button and keep it connected while the screen is off.',
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 24),
-                  Card(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
+                  child: Card(
                     child: Padding(
                       padding: const EdgeInsets.all(16),
                       child: Column(
@@ -493,6 +473,10 @@ class _SetupPageState extends State<SetupPage> with WidgetsBindingObserver {
                           ),
                           const SizedBox(height: 8),
                           Text(detail, textAlign: TextAlign.center),
+                          if (status == 'Error') ...[
+                            const SizedBox(height: 4),
+                            const Text('Tap Retry setup to try again.'),
+                          ],
                           if (_nativeSessionActive || preparingTrack) ...[
                             const SizedBox(height: 12),
                             LinearProgressIndicator(
@@ -505,157 +489,200 @@ class _SetupPageState extends State<SetupPage> with WidgetsBindingObserver {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 16),
-                  OutlinedButton.icon(
-                    onPressed:
-                        _busy ||
-                            _settingsVisitPending ||
-                            _settingsRequired ||
-                            _nativeSessionActive
-                        ? null
-                        : _setup,
-                    icon: _busy
-                        ? const SizedBox.square(
-                            dimension: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.bluetooth_searching),
-                    label: Text(buttonLabel),
-                  ),
-                  if (_settingsRequired)
-                    TextButton(
-                      onPressed: _busy || _settingsVisitPending
-                          ? null
-                          : _openSettings,
-                      child: const Text('Open settings'),
-                    ),
-                  const SizedBox(height: 24),
-                  Text(
-                    currentTitle ?? 'Christmas playlist',
-                    style: Theme.of(context).textTheme.titleLarge,
-                    textAlign: TextAlign.center,
-                  ),
-                  if (_state['trackError'] is String) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      'Could not play ${currentTitle ?? 'this song'}. Tap Play to prepare this song again.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
-                    ),
-                    Text(
-                      '${_state['trackError']}',
-                      textAlign: TextAlign.center,
-                    ),
-                  ],
-                  if (_playUnavailable) ...[
-                    const SizedBox(height: 8),
-                    const Text(
-                      'Close and reopen Xmas Button.',
-                      textAlign: TextAlign.center,
-                    ),
-                  ],
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: FilledButton.icon(
+                ),
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Image.asset(
+                          'assets/xmas-present.png',
+                          width: 64,
+                          height: 64,
+                          fit: BoxFit.contain,
+                          semanticLabel: 'Christmas present',
+                        ),
+                        const SizedBox(height: 20),
+                        const Text(
+                          'Ready for Christmas music?',
+                          style: TextStyle(
+                            fontSize: 24,
+                            fontWeight: FontWeight.w600,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 12),
+                        const Text(
+                          'Bluetooth access lets this phone find the household button and keep it connected while the screen is off.',
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 24),
+                        OutlinedButton.icon(
                           onPressed:
-                              transportAvailable &&
-                                  catalog.isNotEmpty &&
-                                  !preparingTrack &&
-                                  !_mediaCommandBusy
-                              ? () => _mediaCommand(playing ? 'pause' : 'play')
-                              : null,
-                          icon: _mediaCommandBusy || preparingTrack
+                              _busy ||
+                                  _settingsVisitPending ||
+                                  _settingsRequired ||
+                                  _nativeSessionActive
+                              ? null
+                              : _setup,
+                          icon: _busy
                               ? const SizedBox.square(
                                   dimension: 18,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2,
                                   ),
                                 )
-                              : Icon(playing ? Icons.pause : Icons.play_arrow),
-                          label: Text(
-                            preparingTrack
-                                ? 'Preparing…'
-                                : playing
-                                ? 'Pause'
-                                : 'Play',
-                          ),
+                              : const Icon(Icons.bluetooth_searching),
+                          label: Text(buttonLabel),
                         ),
-                      ),
-                      const SizedBox(width: 12),
-                      OutlinedButton.icon(
-                        onPressed:
-                            transportAvailable &&
-                                catalog.isNotEmpty &&
-                                !_mediaCommandBusy
-                            ? () => _mediaCommand('stop')
-                            : null,
-                        icon: const Icon(Icons.stop),
-                        label: const Text('Stop'),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 24),
-                  Text('Songs', style: Theme.of(context).textTheme.titleMedium),
-                  const SizedBox(height: 8),
-                  if (catalog.isEmpty) ...[
-                    Text(
-                      'No songs available',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 4),
-                    const Text(
-                      'The bundled playlist could not be loaded. Restart the app to try again.',
-                    ),
-                  ] else
-                    Card(
-                      clipBehavior: Clip.antiAlias,
-                      child: Column(
-                        children: [
-                          for (final track in catalog)
-                            Builder(
-                              builder: (context) {
-                                final index = track['index'] as int;
-                                final title = track['title'] as String;
-                                final selected = index == trackIndex;
-                                return Semantics(
-                                  selected: selected,
-                                  child: ListTile(
-                                    minTileHeight: 56,
-                                    selected: selected,
-                                    selectedTileColor: Theme.of(context)
-                                        .colorScheme
-                                        .primaryContainer,
-                                    leading: Icon(
-                                      selected
-                                          ? Icons.radio_button_checked
-                                          : Icons.music_note,
-                                      color: selected
-                                          ? Theme.of(context)
-                                                .colorScheme
-                                                .primary
-                                          : null,
-                                    ),
-                                    title: Text(title),
-                                    onTap:
-                                        transportAvailable && !_mediaCommandBusy
-                                        ? () => _mediaCommand(
-                                            'select',
-                                            index: index,
-                                          )
-                                        : null,
-                                  ),
-                                );
-                              },
+                        if (_settingsRequired)
+                          TextButton(
+                            onPressed: _busy || _settingsVisitPending
+                                ? null
+                                : _openSettings,
+                            child: const Text('Open settings'),
+                          ),
+                        const SizedBox(height: 24),
+                        Text(
+                          currentTitle ?? 'Christmas playlist',
+                          style: Theme.of(context).textTheme.titleLarge,
+                          textAlign: TextAlign.center,
+                        ),
+                        if (_state['trackError'] is String) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            'Could not play ${currentTitle ?? 'this song'}. Tap Play to prepare this song again.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.error,
                             ),
+                          ),
+                          Text(
+                            '${_state['trackError']}',
+                            textAlign: TextAlign.center,
+                          ),
                         ],
-                      ),
+                        if (_playUnavailable) ...[
+                          const SizedBox(height: 8),
+                          const Text(
+                            'Close and reopen Xmas Button.',
+                            textAlign: TextAlign.center,
+                          ),
+                        ],
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: FilledButton.icon(
+                                onPressed:
+                                    transportAvailable &&
+                                        catalog.isNotEmpty &&
+                                        !preparingTrack &&
+                                        !_mediaCommandBusy
+                                    ? () => _mediaCommand(
+                                        playing ? 'pause' : 'play',
+                                      )
+                                    : null,
+                                icon: _mediaCommandBusy || preparingTrack
+                                    ? const SizedBox.square(
+                                        dimension: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : Icon(
+                                        playing
+                                            ? Icons.pause
+                                            : Icons.play_arrow,
+                                      ),
+                                label: Text(
+                                  preparingTrack
+                                      ? 'Preparing…'
+                                      : playing
+                                      ? 'Pause'
+                                      : 'Play',
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            OutlinedButton.icon(
+                              onPressed:
+                                  transportAvailable &&
+                                      catalog.isNotEmpty &&
+                                      !_mediaCommandBusy
+                                  ? () => _mediaCommand('stop')
+                                  : null,
+                              icon: const Icon(Icons.stop),
+                              label: const Text('Stop'),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 24),
+                        Text(
+                          'Songs',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 8),
+                        if (catalog.isEmpty) ...[
+                          Text(
+                            'No songs available',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          const SizedBox(height: 4),
+                          const Text(
+                            'The bundled playlist could not be loaded. Restart the app to try again.',
+                          ),
+                        ] else
+                          Card(
+                            clipBehavior: Clip.antiAlias,
+                            child: Column(
+                              children: [
+                                for (final track in catalog)
+                                  Builder(
+                                    builder: (context) {
+                                      final index = track['index'] as int;
+                                      final title = track['title'] as String;
+                                      final selected = index == trackIndex;
+                                      return Semantics(
+                                        selected: selected,
+                                        child: ListTile(
+                                          minTileHeight: 56,
+                                          selected: selected,
+                                          selectedTileColor: Theme.of(context)
+                                              .colorScheme
+                                              .primaryContainer,
+                                          leading: Icon(
+                                            selected
+                                                ? Icons.radio_button_checked
+                                                : Icons.music_note,
+                                            color: selected
+                                                ? Theme.of(context)
+                                                      .colorScheme
+                                                      .primary
+                                                : null,
+                                          ),
+                                          title: Text(title),
+                                          onTap:
+                                              transportAvailable &&
+                                                  !_mediaCommandBusy
+                                              ? () => _mediaCommand(
+                                                  'select',
+                                                  index: index,
+                                                )
+                                              : null,
+                                        ),
+                                      );
+                                    },
+                                  ),
+                              ],
+                            ),
+                          ),
+                      ],
                     ),
-                ],
-              ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
