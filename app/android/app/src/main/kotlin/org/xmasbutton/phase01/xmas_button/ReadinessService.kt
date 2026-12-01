@@ -38,12 +38,10 @@ class ReadinessService : Service() {
     private val main = Handler(Looper.getMainLooper())
     private var scanner: android.bluetooth.le.BluetoothLeScanner? = null
     private var gatt: BluetoothGatt? = null
-    private var player: MediaPlayer? = null
     private val trackResourceIds = intArrayOf(R.raw.track_01, R.raw.track_02)
+    private lateinit var transport: PlaylistTransport
     private var session = 0
     private var started = false
-    private var prepared = false
-    private var playbackActive = false
     private var foregroundPromoted = false
     private var activeAttemptId = INVALID_ATTEMPT_ID
     private var scanCallback: ScanCallback? = null
@@ -54,6 +52,61 @@ class ReadinessService : Service() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        transport = PlaylistTransport(
+            trackCount = trackResourceIds.size,
+            playerFactory = PlaylistTransport.PlayerFactory { trackIndex, callbacks ->
+                val mediaPlayer = MediaPlayer()
+                try {
+                    mediaPlayer.setAudioAttributes(AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build())
+                    mediaPlayer.setWakeMode(this, PowerManager.PARTIAL_WAKE_LOCK)
+                    mediaPlayer.setOnErrorListener { _, what, extra ->
+                        callbacks.failed("Audio preparation failed ($what/$extra)")
+                        true
+                    }
+                    mediaPlayer.setOnPreparedListener { callbacks.prepared() }
+                    mediaPlayer.setOnCompletionListener { callbacks.completed() }
+                    resources.openRawResourceFd(trackResourceIds[trackIndex]).use { fd ->
+                        mediaPlayer.setDataSource(fd.fileDescriptor, fd.startOffset, fd.length)
+                    }
+                    object : PlaylistTransport.Player {
+                        override fun prepareAsync() = mediaPlayer.prepareAsync()
+                        override fun start() = mediaPlayer.start()
+                        override fun pause() = mediaPlayer.pause()
+                        override fun release() = mediaPlayer.release()
+                    }
+                } catch (failure: Exception) {
+                    try {
+                        mediaPlayer.release()
+                    } catch (_: Exception) {
+                        // Preserve the setup exception so the service reports its cause.
+                    }
+                    throw failure
+                }
+            },
+            onChanged = { snapshot ->
+                when (snapshot.phase) {
+                    PlaylistTransport.Phase.PREPARING -> {
+                        state("Preparing", "Preparing offline track ${snapshot.trackIndex + 1}")
+                        if (started) armTimeout(session, 15000, "Audio preparation timed out")
+                    }
+                    PlaylistTransport.Phase.PREPARED -> {
+                        clearTimeout()
+                        try {
+                            if (snapshot.wantsPlayback) promoteMediaPlayback()
+                            updateNotification(if (snapshot.wantsPlayback) "Ready · Playing" else "Ready")
+                            state("Ready", "Button connected · track ${snapshot.trackIndex + 1} ready offline")
+                        } catch (e: Exception) {
+                            fail("Could not update playback readiness: ${e.message}")
+                        }
+                    }
+                    PlaylistTransport.Phase.IDLE -> Unit
+                }
+            },
+            onError = { message -> fail(message) },
+        )
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -205,87 +258,33 @@ class ReadinessService : Service() {
 
         @Suppress("DEPRECATION")
         override fun onCharacteristicChanged(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic) {
-            if (!current(token, g) || characteristic.uuid != CHARACTERISTIC_UUID) return
-            handleCommand(characteristic.value?.clone() ?: byteArrayOf())
+            handleCommand(token, g, characteristic.uuid, characteristic.value?.clone() ?: byteArrayOf())
         }
 
         override fun onCharacteristicChanged(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic, value: ByteArray) {
-            if (!current(token, g) || characteristic.uuid != CHARACTERISTIC_UUID) return
-            handleCommand(value.clone())
+            handleCommand(token, g, characteristic.uuid, value.clone())
         }
     }
 
-    private fun handleCommand(value: ByteArray) {
-        if (!prepared || value.size != 1 || value[0] != PLAY_PAUSE) return
-        val p = player ?: return
-        try {
-            if (playbackActive) {
-                p.pause()
-                playbackActive = false
-            } else {
-                p.start()
-                playbackActive = true
-                promoteMediaPlayback()
-            }
-            Log.i(TAG, "Handled command 0x01")
-            updateNotification(if (playbackActive) "Ready · Playing" else "Ready")
-        } catch (e: Exception) { fail("Could not apply playback command: ${e.message}") }
+    private fun handleCommand(
+        token: Int,
+        sourceGatt: BluetoothGatt,
+        characteristicUuid: UUID,
+        value: ByteArray,
+    ) {
+        val dispatcher = GattCommandDispatcher(
+            expectedCharacteristic = CHARACTERISTIC_UUID,
+            isCurrentSession = { current(token, sourceGatt) },
+            dispatch = transport::acceptCommand,
+        )
+        if (dispatcher.onNotification(characteristicUuid, value) && value.size == 1) {
+            Log.i(TAG, "Handled command 0x%02x".format(value[0]))
+        }
     }
 
-    private fun prepareAudio(token: Int, trackIndex: Int = 0, startOnPrepared: Boolean = false) {
-        state("Preparing", "Preparing offline track ${trackIndex + 1}")
-        try {
-            val p = MediaPlayer()
-            player = p
-            p.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-            p.setWakeMode(this, PowerManager.PARTIAL_WAKE_LOCK)
-            p.setOnErrorListener { failedPlayer, what, extra ->
-                if (token == session && failedPlayer === player) fail("Audio preparation failed ($what/$extra)")
-                true
-            }
-            p.setOnCompletionListener {
-                if (token == session && p === player) {
-                    try {
-                        p.release()
-                    } catch (e: Exception) {
-                        fail("Could not release completed audio: ${e.message}")
-                        return@setOnCompletionListener
-                    }
-                    player = null
-                    prepared = false
-                    playbackActive = false
-
-                    val hasNextTrack = trackIndex + 1 < trackResourceIds.size
-                    val nextTrackIndex = if (hasNextTrack) trackIndex + 1 else 0
-                    prepareAudio(token, nextTrackIndex, startOnPrepared = hasNextTrack)
-                }
-            }
-            p.setOnPreparedListener {
-                if (token != session || p !== player) { p.release(); return@setOnPreparedListener }
-                clearTimeout()
-                prepared = true
-                if (startOnPrepared) {
-                    try {
-                        p.start()
-                        playbackActive = true
-                        promoteMediaPlayback()
-                        Log.i(TAG, "Started playlist track ${trackIndex + 1}")
-                    } catch (e: Exception) {
-                        fail("Could not start next bundled track: ${e.message}")
-                        return@setOnPreparedListener
-                    }
-                } else {
-                    Log.i(TAG, "Audio prepared silently")
-                }
-                updateNotification(if (playbackActive) "Ready · Playing" else "Ready")
-                state("Ready", "Button connected · track ${trackIndex + 1} ready offline")
-            }
-            resources.openRawResourceFd(trackResourceIds[trackIndex]).use { fd ->
-                p.setDataSource(fd.fileDescriptor, fd.startOffset, fd.length)
-            }
-            p.prepareAsync()
-            armTimeout(token, 15000, "Audio preparation timed out")
-        } catch (e: Exception) { fail("Could not prepare bundled audio: ${e.message}") }
+    private fun prepareAudio(token: Int) {
+        if (token != session) return
+        transport.cueFirst()
     }
 
     private fun promoteMediaPlayback() {
@@ -325,10 +324,7 @@ class ReadinessService : Service() {
         gatt = null
         try { old?.disconnect() } catch (_: SecurityException) { }
         try { old?.close() } catch (_: Exception) { }
-        player?.let { try { it.release() } catch (_: Exception) { } }
-        player = null
-        prepared = false
-        playbackActive = false
+        if (::transport.isInitialized) transport.dispose()
         if (foregroundPromoted) stopForeground(STOP_FOREGROUND_REMOVE)
         foregroundPromoted = false
         started = false
@@ -388,11 +384,6 @@ class ReadinessService : Service() {
         private const val INVALID_ATTEMPT_ID = -1L
         const val EXTRA_ATTEMPT_ID = "org.xmasbutton.phase01.extra.ATTEMPT_ID"
         const val ACTION_START = "org.xmasbutton.phase01.action.START"
-        private const val PLAY_PAUSE = 0x01.toByte()
-        private const val NEXT = 0x02.toByte()
-        private const val PREVIOUS = 0x03.toByte()
-        private const val STOP = 0x04.toByte()
-        private const val SHUFFLE = 0x05.toByte()
         private val SERVICE_UUID = UUID.fromString("55f93b80-da2b-42f4-bad6-a4ec40e3ea7c")
         private val CHARACTERISTIC_UUID = UUID.fromString("2206a557-99b7-4176-98f4-d066c053335e")
         private val CCCD_UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")

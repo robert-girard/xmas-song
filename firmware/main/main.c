@@ -1,5 +1,6 @@
 #include <stdbool.h>
 #include <string.h>
+#include <stdint.h>
 
 #include "button_gpio.h"
 #include "iot_button.h"
@@ -16,14 +17,20 @@
 #include "services/gap/ble_svc_gap.h"
 #include "services/gatt/ble_svc_gatt.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
 
 static const char *TAG = "xmas_button";
 
 #define COMMAND_PLAY_PAUSE 0x01
 #define COMMAND_NEXT       0x02
-#define COMMAND_PREVIOUS   0x03
 #define COMMAND_STOP       0x04
-#define COMMAND_SHUFFLE    0x05
+#define COMMAND_QUEUE_LENGTH 16
+
+typedef struct {
+    uint8_t command;
+    uint16_t conn_handle;
+    uint32_t generation;
+} command_item_t;
 
 static const ble_uuid128_t service_uuid = BLE_UUID128_INIT(
     0x7c, 0xea, 0xe3, 0x40, 0xec, 0xa4, 0xd6, 0xba,
@@ -36,14 +43,13 @@ static uint16_t command_value_handle;
 static uint16_t subscribed_conn = BLE_HS_CONN_HANDLE_NONE;
 static bool notification_enabled;
 static uint32_t subscription_generation;
-static uint16_t click_conn = BLE_HS_CONN_HANDLE_NONE;
-static uint32_t click_generation;
-static bool click_pending;
 static portMUX_TYPE subscription_mux = portMUX_INITIALIZER_UNLOCKED;
 static uint8_t own_addr_type;
-static struct ble_npl_event click_event;
+static struct ble_npl_event command_event;
+static QueueHandle_t command_queue;
 #if CONFIG_XMAS_BUTTON_GPIO_VERIFIED
 static button_handle_t button_handle;
+static bool long_press_stop_sent;
 #endif
 
 static int command_access(uint16_t conn_handle, uint16_t attr_handle,
@@ -86,78 +92,90 @@ static void gatt_register(struct ble_gatt_register_ctxt *ctxt, void *arg)
     }
 }
 
-static void send_play_pause(struct ble_npl_event *event)
+static void send_commands(struct ble_npl_event *event)
 {
     (void)event;
-    uint16_t conn_handle;
-    uint32_t click_generation_snapshot;
-    uint32_t subscription_generation_snapshot;
-    bool should_send;
-    portENTER_CRITICAL(&subscription_mux);
-    should_send = click_pending && notification_enabled &&
-                  click_conn == subscribed_conn &&
-                  click_generation == subscription_generation &&
-                  subscribed_conn != BLE_HS_CONN_HANDLE_NONE;
-    conn_handle = subscribed_conn;
-    click_generation_snapshot = click_generation;
-    subscription_generation_snapshot = subscription_generation;
-    click_pending = false;
-    portEXIT_CRITICAL(&subscription_mux);
-    if (!should_send) {
-        return;
-    }
+    command_item_t item;
+    while (xQueueReceive(command_queue, &item, 0) == pdTRUE) {
+        bool current;
+        portENTER_CRITICAL(&subscription_mux);
+        current = notification_enabled &&
+                  subscribed_conn == item.conn_handle &&
+                  subscription_generation == item.generation &&
+                  item.conn_handle != BLE_HS_CONN_HANDLE_NONE;
+        portEXIT_CRITICAL(&subscription_mux);
+        if (!current) continue;
 
-    /* Recheck immediately before sending in case the subscription changed. */
-    portENTER_CRITICAL(&subscription_mux);
-    should_send = notification_enabled &&
-                  subscribed_conn == conn_handle &&
-                  subscription_generation == subscription_generation_snapshot &&
-                  click_generation_snapshot == subscription_generation_snapshot;
-    portEXIT_CRITICAL(&subscription_mux);
-    if (!should_send) {
-        return;
-    }
+        /* The final check and notify both run on the NimBLE host queue. */
+        portENTER_CRITICAL(&subscription_mux);
+        current = notification_enabled &&
+                  subscribed_conn == item.conn_handle &&
+                  subscription_generation == item.generation;
+        portEXIT_CRITICAL(&subscription_mux);
+        if (!current) continue;
 
-    const uint8_t command = COMMAND_PLAY_PAUSE;
-    struct os_mbuf *om = ble_hs_mbuf_from_flat(&command, sizeof(command));
-    if (om == NULL) {
-        ESP_LOGE(TAG, "Unable to allocate command notification");
-        return;
-    }
-    const int rc = ble_gatts_notify_custom(conn_handle, command_value_handle, om);
-    if (rc != 0) {
-        ESP_LOGW(TAG, "Notification failed: %d", rc);
+        struct os_mbuf *om = ble_hs_mbuf_from_flat(&item.command, sizeof(item.command));
+        if (om == NULL) {
+            ESP_LOGE(TAG, "Unable to allocate command notification");
+            continue;
+        }
+        const int rc = ble_gatts_notify_custom(item.conn_handle, command_value_handle, om);
+        if (rc != 0) ESP_LOGW(TAG, "Notification failed: %d", rc);
     }
 }
 
 #if CONFIG_XMAS_BUTTON_GPIO_VERIFIED
+static void enqueue_command(uint8_t command)
+{
+    command_item_t item = { .command = command };
+    portENTER_CRITICAL(&subscription_mux);
+    const bool active = notification_enabled &&
+                        subscribed_conn != BLE_HS_CONN_HANDLE_NONE;
+    if (active) {
+        item.conn_handle = subscribed_conn;
+        item.generation = subscription_generation;
+    }
+    portEXIT_CRITICAL(&subscription_mux);
+    if (active) {
+        if (xQueueSend(command_queue, &item, 0) != pdTRUE) {
+            ESP_LOGW(TAG, "Command queue full; dropping gesture 0x%02x", command);
+            return;
+        }
+        ble_npl_eventq_put(nimble_port_get_dflt_eventq(), &command_event);
+    }
+}
+
 static void button_event(void *button_arg, void *user_data)
 {
     (void)button_arg;
+    enqueue_command((uint8_t)(uintptr_t)user_data);
+}
+
+static void reset_long_press_stop(void *button_arg, void *user_data)
+{
+    (void)button_arg;
     (void)user_data;
-    bool active_subscription;
-    portENTER_CRITICAL(&subscription_mux);
-    active_subscription = notification_enabled &&
-                          subscribed_conn != BLE_HS_CONN_HANDLE_NONE;
-    if (active_subscription) {
-        click_conn = subscribed_conn;
-        click_generation = subscription_generation;
-        click_pending = true;
-    }
-    portEXIT_CRITICAL(&subscription_mux);
-    if (active_subscription) {
-        ble_npl_eventq_put(nimble_port_get_dflt_eventq(), &click_event);
-    }
+    long_press_stop_sent = false;
+}
+
+static void long_press_stop(void *button_arg, void *user_data)
+{
+    (void)button_arg;
+    (void)user_data;
+    /* BUTTON_LONG_PRESS_HOLD repeats; send once per physical press. */
+    if (long_press_stop_sent) return;
+    long_press_stop_sent = true;
+    enqueue_command(COMMAND_STOP);
 }
 
 #endif
 
 static void clear_subscription(void)
 {
+    if (command_queue != NULL) xQueueReset(command_queue);
     portENTER_CRITICAL(&subscription_mux);
     subscribed_conn = BLE_HS_CONN_HANDLE_NONE;
     notification_enabled = false;
-    click_pending = false;
     ++subscription_generation;
     portEXIT_CRITICAL(&subscription_mux);
 }
@@ -190,17 +208,19 @@ static int gap_event(struct ble_gap_event *event, void *arg)
         return 0;
     case BLE_GAP_EVENT_SUBSCRIBE:
         if (event->subscribe.attr_handle == command_value_handle) {
+            /* Clear old-generation work before making a new subscription visible.
+             * A gesture racing this reset is either stamped old and later rejected,
+             * or stamped new after publication and remains queued for delivery. */
+            if (command_queue != NULL) xQueueReset(command_queue);
             portENTER_CRITICAL(&subscription_mux);
             if (event->subscribe.cur_notify) {
                 subscribed_conn = event->subscribe.conn_handle;
                 notification_enabled = true;
                 ++subscription_generation;
-                click_pending = false;
             } else if (subscribed_conn == event->subscribe.conn_handle) {
                 notification_enabled = false;
                 subscribed_conn = BLE_HS_CONN_HANDLE_NONE;
                 ++subscription_generation;
-                click_pending = false;
             }
             portEXIT_CRITICAL(&subscription_mux);
         }
@@ -266,7 +286,13 @@ static void init_button(void)
     ESP_ERROR_CHECK(iot_button_new_gpio_device(&button_config, &gpio_config,
                                                &button_handle));
     ESP_ERROR_CHECK(iot_button_register_cb(button_handle, BUTTON_SINGLE_CLICK,
-                                            NULL, button_event, NULL));
+                                            NULL, button_event, (void *)(uintptr_t)COMMAND_PLAY_PAUSE));
+    ESP_ERROR_CHECK(iot_button_register_cb(button_handle, BUTTON_DOUBLE_CLICK,
+                                            NULL, button_event, (void *)(uintptr_t)COMMAND_NEXT));
+    ESP_ERROR_CHECK(iot_button_register_cb(button_handle, BUTTON_PRESS_DOWN,
+                                            NULL, reset_long_press_stop, NULL));
+    ESP_ERROR_CHECK(iot_button_register_cb(button_handle, BUTTON_LONG_PRESS_HOLD,
+                                            NULL, long_press_stop, NULL));
 #else
     ESP_LOGW(TAG, "Button GPIO disabled pending verified board wiring");
 #endif
@@ -286,7 +312,9 @@ void app_main(void)
     ble_svc_gap_device_name_set("Xmas Button");
     ble_hs_cfg.sync_cb = on_sync;
     ble_hs_cfg.gatts_register_cb = gatt_register;
-    ble_npl_event_init(&click_event, send_play_pause, NULL);
+    command_queue = xQueueCreate(COMMAND_QUEUE_LENGTH, sizeof(command_item_t));
+    ESP_ERROR_CHECK(command_queue == NULL ? ESP_ERR_NO_MEM : ESP_OK);
+    ble_npl_event_init(&command_event, send_commands, NULL);
     ESP_ERROR_CHECK(ble_gatts_count_cfg(services));
     ESP_ERROR_CHECK(ble_gatts_add_svcs(services));
     init_button();

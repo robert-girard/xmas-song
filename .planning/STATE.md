@@ -1,19 +1,20 @@
 ---
 gsd_state_version: "1.0"
-current_phase: 2
-current_phase_name: Complete Five-Command Control
+current_phase: 3
+current_phase_name: Visible Media Experience
+current_plan: Not started
 status: planning
-stopped_at: Phase 01 complete, ready to plan Phase 2
-last_updated: "2026-11-30T17:25:20.778Z"
+stopped_at: Phase 02 complete, ready to plan Phase 3
+last_updated: "2026-12-01T15:03:51.087Z"
 last_activity: 2026-11-30
-last_activity_desc: Added GitHub Actions artifact builds for main
-state_head: 1634aab51296a0b5ffda48c9b0a655d2b6ac5b9d
+last_activity_desc: Phase 02 complete, transitioned to Phase 3
+state_head: 7db178b713000fffe18820231cf85bf5507c941d
 progress:
   total_phases: 4
-  completed_phases: 1
-  total_plans: 4
-  completed_plans: 4
-  percent: 25
+  completed_phases: 2
+  total_plans: 6
+  completed_plans: 6
+  percent: 50
 ---
 
 # Project State
@@ -23,21 +24,22 @@ progress:
 See: .planning/PROJECT.md (updated 2026-11-25)
 
 **Core value:** A single physical button starts Christmas music on a locked Android phone in about one second under normal connected conditions.
-**Current focus:** Phase 01 — One-Press Locked Playback Spike
+**Current focus:** Phase 02 — Complete Three-Command Control
 
 ## Current Position
 
-Phase: 2 — Complete Five-Command Control
-Plan: Not started
+Phase: 3 — Visible Media Experience
+Current Plan: Not started
+Total Plans in Phase: 2
 Status: Ready to plan
-Last activity: 2026-11-30 - Completed quick task 261130-h1l: Repair and verify main artifact builds
+Last activity: 2026-11-30 — Phase 02 complete, transitioned to Phase 3
 
-Progress: [███░░░░░░░] 25%
+Progress: [█████░░░░░] 50%
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 4
+- Total plans completed: 6
 - Average duration: -
 - Total execution time: 0.0 hours
 
@@ -46,6 +48,7 @@ Progress: [███░░░░░░░] 25%
 | Phase | Plans | Total | Avg/Plan |
 |-------|-------|-------|----------|
 | 01 | 4 | - | - |
+| 02 | 2 | - | - |
 
 **Recent Trend:**
 - Last 5 plans: -
@@ -59,6 +62,8 @@ Progress: [███░░░░░░░] 25%
 | Phase 01 P01 | 293m | 2 tasks | 37 files |
 | Phase 01 P02 | 25m | 2 tasks | 3 files |
 | Phase 01 P03 | 7min | 2 tasks | 6 files |
+| Phase 02 P01 | 56min | 2 tasks | 6 files |
+| Phase 02 P02 | 56m | 2 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -80,6 +85,11 @@ Recent decisions affecting current work:
 - [Phase 01]: Use Ihaksi’s compact Freesound CC0 Ogg preview for track 02 and retain courtesy attribution.
 - [Phase 01]: Capture track index and auto-start intent per preparation callback instead of storing mutable playlist-transition state.
 - [Phase 01]: Keep generated Android/Flutter and ESP-IDF output ignored while leaving both dependency lockfiles trackable.
+- [Phase 02]: Only 0x01, 0x02, and 0x04 remain supported; 0x03 and 0x05 are retired while both UUIDs and notify-only properties stay fixed.
+- [Phase 02]: Use one-shot BUTTON_LONG_PRESS_HOLD because the pinned component BUTTON_LONG_PRESS_START path reads beyond its single callback entry.
+- [Phase 02]: Keep Android BLE and playback ownership in ReadinessService, with pure Kotlin state logic behind an injected MediaPlayer port.
+- [Phase 02]: Use the exact inspected arm64 release APK and hash-verified firmware image for one locked/offline physical run.
+- [Phase 02]: Treat first-audible timing as qualitative because no numeric or instrumented timing was supplied.
 
 ### Pending Todos
 
@@ -89,7 +99,6 @@ None yet.
 
 - [Phase 1]: Confirm the development-board pinout, safe button GPIO/circuit, and target Android phone during phase planning.
 - [Phase 1]: Obtain small distributable Christmas audio assets and record their rights provenance.
-- [Phase 2]: Select previous and shuffle gestures from physical timing and false-positive testing.
 - Phase 01 physical acceptance is recorded in `docs/phase-01-physical-evidence.md`. The user approved using the firsthand under-one-second estimate for closure.
 
 ### Quick Tasks Completed
@@ -98,6 +107,8 @@ None yet.
 |---|-------------|------|--------|-----------|
 | 261130-dep | Build ESP32 and Android artifacts on main | 2026-11-30 | 3107245 | [261130-dep-build-esp32-and-android-artifacts-on-mai](./quick/261130-dep-build-esp32-and-android-artifacts-on-mai/) |
 | 261130-h1l | Repair and verify main artifact builds | 2026-11-30 | 1634aab | [261130-h1l-repair-and-verify-main-artifact-builds](./quick/261130-h1l-repair-and-verify-main-artifact-builds/) |
+| 261130-jrq | Run app tests before CI uploads | 2026-11-30 | 4c76798 | [261130-jrq-run-app-tests-before-ci-uploads](./quick/261130-jrq-run-app-tests-before-ci-uploads/) |
+| 4 | Run build and test checks on pull requests | 2026-12-01 | 7db178b | — |
 
 ## Deferred Items
 
@@ -111,6 +122,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-11-30T14:31:58.286Z
-Stopped at: Phase 01 complete, ready to plan Phase 2
-Resume file: Phase 01 final verification
+Last session: 2026-11-30T19:23:48.285Z
+Stopped at: Phase 02 complete, ready to plan Phase 3
+Resume file: None
