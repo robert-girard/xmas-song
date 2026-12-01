@@ -18,6 +18,8 @@ internal class PlaylistTransport(
         val trackIndex: Int,
         val wantsPlayback: Boolean,
         val phase: Phase,
+        val confirmedPlaying: Boolean = false,
+        val positionMs: Long = 0L,
     )
 
     internal interface Player {
@@ -25,6 +27,7 @@ internal class PlaylistTransport(
         fun start()
         fun pause()
         fun release()
+        fun currentPositionMs(): Long = 0L
     }
 
     internal interface PlayerCallbacks {
@@ -42,8 +45,16 @@ internal class PlaylistTransport(
     private var phase = Phase.IDLE
     private var player: Player? = null
     private var generation = 0L
+    private var confirmedPlaying = false
+    private var lastPositionMs = 0L
+    private var disposed = false
 
-    fun snapshot() = Snapshot(trackIndex, wantsPlayback, phase)
+    fun snapshot(): Snapshot {
+        val position = if (confirmedPlaying) {
+            runCatching { player?.currentPositionMs() ?: lastPositionMs }.getOrDefault(lastPositionMs)
+        } else lastPositionMs
+        return Snapshot(trackIndex, wantsPlayback, phase, confirmedPlaying, position)
+    }
 
     fun cueFirst() {
         trackIndex = 0
@@ -53,7 +64,7 @@ internal class PlaylistTransport(
 
     /** Returns false without changing state for malformed, unknown, or retired values. */
     fun acceptCommand(bytes: ByteArray): Boolean {
-        if (bytes.size != 1) return false
+        if (disposed || bytes.size != 1) return false
         when (bytes[0]) {
             PLAY_PAUSE -> toggle()
             NEXT -> next()
@@ -64,47 +75,90 @@ internal class PlaylistTransport(
     }
 
     fun toggle() {
-        wantsPlayback = !wantsPlayback
+        if (wantsPlayback) pause() else play()
+    }
+
+    fun play(): Boolean {
+        if (disposed) return false
+        wantsPlayback = true
         val current = player
         if (phase == Phase.PREPARED && current != null) {
             try {
-                if (wantsPlayback) current.start() else current.pause()
+                current.start()
+                confirmedPlaying = true
+            } catch (e: Exception) {
+                wantsPlayback = false
+                confirmedPlaying = false
+                onError("Could not apply playback command: ${e.message}")
+            }
+        } else if (phase == Phase.IDLE || current == null && phase != Phase.PREPARING) {
+            prepareCurrent()
+            return true
+        }
+        publish()
+        return wantsPlayback
+    }
+
+    fun pause() {
+        wantsPlayback = false
+        val current = player
+        if (confirmedPlaying && current != null) {
+            try {
+                lastPositionMs = current.currentPositionMs()
+                current.pause()
             } catch (e: Exception) {
                 onError("Could not apply playback command: ${e.message}")
             }
-        } else if (wantsPlayback && current == null) {
-            prepareCurrent()
         }
+        confirmedPlaying = false
         publish()
+    }
+
+    fun select(index: Int): Boolean {
+        if (disposed || index !in 0 until trackCount) return false
+        trackIndex = index
+        lastPositionMs = 0L
+        confirmedPlaying = false
+        prepareCurrent()
+        return true
     }
 
     fun next() {
         trackIndex = (trackIndex + 1) % trackCount
+        lastPositionMs = 0L
+        confirmedPlaying = false
         prepareCurrent()
     }
 
     fun stopAndCueFirst() {
         trackIndex = 0
         wantsPlayback = false
+        lastPositionMs = 0L
+        confirmedPlaying = false
         prepareCurrent()
     }
 
     fun dispose() {
         generation++
+        disposed = true
         val retired = player
         player = null
         phase = Phase.IDLE
         wantsPlayback = false
+        confirmedPlaying = false
+        lastPositionMs = 0L
         if (retired != null) safelyRelease(retired)
         publish()
     }
 
     private fun prepareCurrent() {
+        if (disposed) return
         generation++
         val currentGeneration = generation
         val retired = player
         player = null
         phase = Phase.PREPARING
+        confirmedPlaying = false
         if (retired != null && !safelyRelease(retired)) {
             if (currentGeneration == generation) {
                 phase = Phase.IDLE
@@ -125,7 +179,10 @@ internal class PlaylistTransport(
                     if (wantsPlayback) {
                         try {
                             player?.start()
+                            confirmedPlaying = true
                         } catch (e: Exception) {
+                            wantsPlayback = false
+                            confirmedPlaying = false
                             onError("Could not start bundled track: ${e.message}")
                         }
                     }
@@ -138,7 +195,12 @@ internal class PlaylistTransport(
                     val completedPlayer = player
                     player = null
                     phase = Phase.IDLE
-                    if (!safelyRelease(completedPlayer)) return
+                    confirmedPlaying = false
+                    lastPositionMs = 0L
+                    if (!safelyRelease(completedPlayer)) {
+                        publish()
+                        return
+                    }
                     if (currentGeneration != generation) return
                     if (finishedLastTrack) {
                         trackIndex = 0
@@ -151,6 +213,13 @@ internal class PlaylistTransport(
 
                 override fun failed(message: String) {
                     if (!isCurrent(currentGeneration)) return
+                    val failedPlayer = player
+                    player = null
+                    phase = Phase.IDLE
+                    wantsPlayback = false
+                    confirmedPlaying = false
+                    safelyRelease(failedPlayer)
+                    publish()
                     onError(message)
                 }
             })
@@ -164,6 +233,7 @@ internal class PlaylistTransport(
             if (currentGeneration != generation) return
             phase = Phase.IDLE
             wantsPlayback = false
+            confirmedPlaying = false
             publish()
             onError("Could not prepare bundled track: ${e.message}")
         }
@@ -201,4 +271,58 @@ internal class GattCommandDispatcher(
         if (!isCurrentSession() || characteristic != expectedCharacteristic) return false
         return dispatch(value.copyOf())
     }
+}
+
+/** Routes API 28-32 service notification actions and MediaSession callbacks through one seam. */
+internal object MediaCommandRouter {
+    enum class Action { PLAY, PAUSE, NEXT }
+
+    fun route(
+        actionName: String?,
+        eventSession: Int,
+        currentSession: Int,
+        dispatch: (Action) -> Unit,
+    ): Boolean {
+        val action = when (actionName) {
+            "org.xmasbutton.phase01.media.PLAY" -> Action.PLAY
+            "org.xmasbutton.phase01.media.PAUSE" -> Action.PAUSE
+            "org.xmasbutton.phase01.media.NEXT" -> Action.NEXT
+            else -> return false
+        }
+        if (eventSession == currentSession) dispatch(action)
+        return true
+    }
+}
+
+/** Deterministic projection shared by legacy notification actions and API 33+ session state. */
+internal object MediaControlProjection {
+    enum class Playback { INACTIVE, PLAYING }
+
+    fun playback(playing: Boolean) = if (playing) Playback.PLAYING else Playback.INACTIVE
+
+    fun notificationActions(playing: Boolean): List<MediaCommandRouter.Action> = listOf(
+        if (playing) MediaCommandRouter.Action.PAUSE else MediaCommandRouter.Action.PLAY,
+        MediaCommandRouter.Action.NEXT,
+    )
+
+    fun sessionActionNames(playing: Boolean): Set<String> = setOf(
+        if (playing) "pause" else "play",
+        "next",
+    )
+}
+
+internal object AudioFocusPolicy {
+    enum class Change { GAIN, LOSS, TRANSIENT_LOSS, TRANSIENT_LOSS_CAN_DUCK, OTHER }
+
+    fun shouldPause(change: Change) = when (change) {
+        Change.LOSS, Change.TRANSIENT_LOSS, Change.TRANSIENT_LOSS_CAN_DUCK -> true
+        Change.GAIN, Change.OTHER -> false
+    }
+}
+
+/** Native catalog is independent of BLE setup, so the app can render its ordered cue list first. */
+internal object BundledPlaylistCatalog {
+    val titles = listOf("Jingle Bells", "Deck the Halls")
+
+    fun snapshot() = titles.mapIndexed { index, title -> mapOf("index" to index, "title" to title) }
 }

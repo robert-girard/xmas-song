@@ -4,9 +4,154 @@ import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class PlaylistTransportTest {
+    @Test
+    fun nativeCatalogIsAvailableBeforeSetupAndTransportRejectsAnEmptyCatalog() {
+        assertEquals(
+            listOf("Jingle Bells", "Deck the Halls"),
+            BundledPlaylistCatalog.snapshot().map { it["title"] },
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            PlaylistTransport(0, FakeFactory())
+        }
+    }
+
+    @Test
+    fun disposedPlayReturnsUnavailableWithoutCreatingAPlayer() {
+        val factory = FakeFactory()
+        val transport = PlaylistTransport(2, factory)
+        transport.cueFirst()
+        transport.dispose()
+
+        assertFalse(transport.play())
+        assertEquals(1, factory.players.size)
+        assertFalse(transport.snapshot().wantsPlayback)
+    }
+
+    @Test
+    fun selectingPausedTrackWaitsForPlayAndPauseResumesAtCurrentPosition() {
+        val factory = FakeFactory()
+        val transport = PlaylistTransport(2, factory)
+        transport.cueFirst()
+        factory.players[0].callbacks.prepared()
+
+        assertTrue(transport.select(1)) // D-01: cue while paused.
+        assertEquals(1, transport.snapshot().trackIndex)
+        assertFalse(transport.snapshot().wantsPlayback)
+        val selected = factory.players[1]
+        selected.callbacks.prepared()
+        assertEquals(0, selected.starts)
+
+        assertTrue(transport.play())
+        assertEquals(1, selected.starts)
+        selected.positionMs = 8_765
+        transport.pause()
+        assertEquals(8_765L, transport.snapshot().positionMs) // D-07.
+        assertEquals(1, transport.snapshot().trackIndex)
+        assertTrue(transport.play()) // D-01: locked short press resumes this player.
+        assertEquals(2, selected.starts)
+        assertEquals(2, factory.players.size)
+    }
+
+    @Test
+    fun selectingDuringPlaybackContinuesFromSelectedSongBeginning() {
+        val factory = FakeFactory()
+        val transport = PlaylistTransport(2, factory)
+        transport.cueFirst()
+        factory.players[0].callbacks.prepared()
+        transport.play()
+
+        assertTrue(transport.select(1)) // D-02.
+        assertTrue(transport.snapshot().wantsPlayback)
+        val selected = factory.players[1]
+        selected.callbacks.prepared()
+        assertTrue(transport.snapshot().confirmedPlaying)
+        assertEquals(1, selected.starts)
+        assertEquals(0L, transport.snapshot().positionMs)
+    }
+
+    @Test
+    fun selectingTheCurrentSongDuringPlaybackRestartsItFromTheBeginning() {
+        val factory = FakeFactory()
+        val transport = PlaylistTransport(2, factory)
+        transport.cueFirst()
+        factory.players[0].callbacks.prepared()
+        transport.play()
+
+        assertTrue(transport.select(0)) // D-02 also applies to the already selected row.
+        assertEquals(0, transport.snapshot().trackIndex)
+        assertTrue(transport.snapshot().wantsPlayback)
+        val restarted = factory.players[1]
+        restarted.callbacks.prepared()
+        assertEquals(1, restarted.starts)
+        assertEquals(0L, transport.snapshot().positionMs)
+    }
+
+    @Test
+    fun stalePreparedCallbackCannotReplaceNewerSelectionOrPlayIntent() {
+        val factory = FakeFactory()
+        val transport = PlaylistTransport(2, factory)
+        transport.cueFirst()
+        val retired = factory.players[0]
+        transport.select(1)
+        val current = factory.players[1]
+
+        retired.callbacks.prepared()
+        assertEquals(1, transport.snapshot().trackIndex)
+        assertEquals(0, retired.starts)
+        current.callbacks.prepared()
+        assertEquals(1, transport.snapshot().trackIndex)
+        assertFalse(transport.snapshot().wantsPlayback)
+        assertEquals(0, current.starts)
+    }
+
+    @Test
+    fun legacyAndSessionActionsDispatchOnlyForCurrentMediaSession() {
+        val dispatched = mutableListOf<MediaCommandRouter.Action>()
+        val dispatch: (MediaCommandRouter.Action) -> Unit = { dispatched.add(it) }
+
+        assertTrue(MediaCommandRouter.route(
+            "org.xmasbutton.phase01.media.PLAY", 3, 4, dispatch,
+        )) // API 28-32 explicit action is recognized before setup-attempt checks.
+        assertTrue(dispatched.isEmpty()) // Stale notification must be ignored.
+        assertTrue(MediaCommandRouter.route(
+            "org.xmasbutton.phase01.media.NEXT", 4, 4, dispatch,
+        ))
+        assertEquals(listOf(MediaCommandRouter.Action.NEXT), dispatched)
+        assertFalse(MediaCommandRouter.route("unknown", 4, 4, dispatch))
+        assertEquals(1, dispatched.size) // One transition per accepted event.
+    }
+
+    @Test
+    fun mediaProjectionPublishesPlayPauseAndNextButNeverStop() {
+        assertEquals(
+            listOf(MediaCommandRouter.Action.PAUSE, MediaCommandRouter.Action.NEXT),
+            MediaControlProjection.notificationActions(playing = true),
+        ) // API 28-32 MediaStyle actions.
+        assertEquals(
+            listOf(MediaCommandRouter.Action.PLAY, MediaCommandRouter.Action.NEXT),
+            MediaControlProjection.notificationActions(playing = false),
+        )
+        assertEquals(setOf("pause", "next"), MediaControlProjection.sessionActionNames(playing = true)) // API 33+.
+        assertEquals(setOf("play", "next"), MediaControlProjection.sessionActionNames(playing = false))
+        assertEquals(MediaControlProjection.Playback.PLAYING, MediaControlProjection.playback(true))
+        assertEquals(MediaControlProjection.Playback.INACTIVE, MediaControlProjection.playback(false))
+    }
+
+    @Test
+    fun audioFocusLossPausesThroughTheTransportButGainDoesNotInventAPlay() {
+        assertFalse(AudioFocusPolicy.shouldPause(AudioFocusPolicy.Change.GAIN))
+        assertFalse(AudioFocusPolicy.shouldPause(AudioFocusPolicy.Change.OTHER))
+        listOf(
+            AudioFocusPolicy.Change.LOSS,
+            AudioFocusPolicy.Change.TRANSIENT_LOSS,
+            AudioFocusPolicy.Change.TRANSIENT_LOSS_CAN_DUCK,
+        ).forEach { assertTrue(AudioFocusPolicy.shouldPause(it)) }
+    }
+
     @Test
     fun supportedCommandsToggleAdvanceAndStopExactlyOnce() {
         val factory = FakeFactory()
@@ -245,6 +390,7 @@ class PlaylistTransportTest {
         var starts = 0
         var pauses = 0
         var releases = 0
+        var positionMs = 0L
         var failOnRelease = false
 
         override fun prepareAsync() {
@@ -252,6 +398,7 @@ class PlaylistTransportTest {
         }
         override fun start() { starts++ }
         override fun pause() { pauses++ }
+        override fun currentPositionMs() = positionMs
         override fun release() {
             releases++
             if (failOnRelease) throw IllegalStateException("release failed")

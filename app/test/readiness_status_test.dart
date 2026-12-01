@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:xmas_button/main.dart';
 
@@ -15,6 +17,8 @@ void main() {
     late Map<String, dynamic>? startResult;
     late Object? startError;
     late Future<Map<String, dynamic>?> Function()? snapshotResult;
+    late Map<String, dynamic> mediaSnapshot;
+    late List<MethodCall> mediaCommands;
 
     setUp(() {
       startCount = 0;
@@ -27,6 +31,20 @@ void main() {
         'status': 'Inactive',
         'detail': 'Tap Set up button to begin',
       };
+      mediaSnapshot = {
+        'status': 'Inactive',
+        'detail': 'Tap Set up button to begin',
+        'catalog': [
+          {'index': 0, 'title': 'Jingle Bells'},
+          {'index': 1, 'title': 'Deck the Halls'},
+        ],
+        'trackIndex': 0,
+        'playerPhase': 'UNAVAILABLE',
+        'playing': false,
+        'transportAvailable': false,
+        'trackError': null,
+      };
+      mediaCommands = [];
 
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         ..setMockMethodCallHandler(_permissions, (call) async {
@@ -49,6 +67,44 @@ void main() {
               return startResult;
             case 'openLocationSettings':
               return null;
+            case 'select':
+              mediaCommands.add(call);
+              mediaSnapshot = {
+                ...mediaSnapshot,
+                'trackIndex': (call.arguments as Map)['index'],
+                'playerPhase': 'PREPARED',
+                'accepted': true,
+                'available': true,
+              };
+              return mediaSnapshot;
+            case 'play':
+              mediaCommands.add(call);
+              mediaSnapshot = {
+                ...mediaSnapshot,
+                'playing': true,
+                'accepted': true,
+                'available': true,
+              };
+              return mediaSnapshot;
+            case 'pause':
+              mediaCommands.add(call);
+              mediaSnapshot = {
+                ...mediaSnapshot,
+                'playing': false,
+                'accepted': true,
+                'available': true,
+              };
+              return mediaSnapshot;
+            case 'stop':
+              mediaCommands.add(call);
+              mediaSnapshot = {
+                ...mediaSnapshot,
+                'trackIndex': 0,
+                'playing': false,
+                'accepted': true,
+                'available': true,
+              };
+              return mediaSnapshot;
             default:
               return null;
           }
@@ -181,6 +237,79 @@ void main() {
       expect(find.text('Ready'), findsNothing);
       expect(find.text('Retry setup'), findsOneWidget);
     });
+
+    testWidgets(
+      'renders native catalog before setup and dispatches confirmed media commands',
+      (tester) async {
+        snapshotResult = () async => mediaSnapshot;
+        await tester.pumpWidget(const XmasButtonApp());
+        await tester.pumpAndSettle();
+
+        expect(find.text('Jingle Bells'), findsNWidgets(2));
+        expect(find.text('Deck the Halls'), findsOneWidget);
+        expect(find.text('Play'), findsOneWidget);
+        expect(
+          tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+          isNull,
+        );
+        expect(
+          tester
+              .getSemantics(find.text('Jingle Bells').last)
+              .hasFlag(SemanticsFlag.isSelected),
+          isTrue,
+        );
+
+        mediaSnapshot = {
+          ...mediaSnapshot,
+          'status': 'Scanning',
+          'detail': 'Looking for Xmas Button',
+          'transportAvailable': true,
+          'playerPhase': 'PREPARED',
+        };
+        await _emitState(mediaSnapshot);
+        await tester.pump();
+        await tester.ensureVisible(find.text('Deck the Halls'));
+        await tester.tap(find.text('Deck the Halls'));
+        await tester.pumpAndSettle();
+        expect(mediaCommands.map((call) => call.method), ['select']);
+        expect((mediaCommands.single.arguments as Map)['index'], 1);
+        expect(find.text('Deck the Halls'), findsNWidgets(2));
+        expect(
+          tester
+              .getSemantics(find.text('Deck the Halls').last)
+              .hasFlag(SemanticsFlag.isSelected),
+          isTrue,
+        );
+
+        await tester.ensureVisible(find.text('Play'));
+        await tester.tap(find.text('Play'));
+        await tester.pumpAndSettle();
+        expect(mediaCommands.map((call) => call.method), ['select', 'play']);
+        expect(find.text('Pause'), findsOneWidget);
+
+        await tester.tap(find.text('Pause'));
+        await tester.pumpAndSettle();
+        expect(mediaCommands.map((call) => call.method), [
+          'select',
+          'play',
+          'pause',
+        ]);
+        await tester.tap(find.text('Stop'));
+        await tester.pumpAndSettle();
+        expect(mediaCommands.map((call) => call.method), [
+          'select',
+          'play',
+          'pause',
+          'stop',
+        ]);
+        expect(
+          tester
+              .getSemantics(find.text('Jingle Bells').last)
+              .hasFlag(SemanticsFlag.isSelected),
+          isTrue,
+        );
+      },
+    );
   });
 }
 

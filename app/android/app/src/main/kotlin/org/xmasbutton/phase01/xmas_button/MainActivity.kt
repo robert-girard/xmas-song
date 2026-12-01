@@ -28,6 +28,14 @@ class MainActivity : FlutterActivity() {
                 "environment" -> result.success(environment())
                 "start" -> startReadiness(result)
                 "snapshot" -> result.success(ReadinessService.snapshot())
+                "select" -> {
+                    val arguments = call.arguments as? Map<*, *>
+                    val index = arguments?.get("index") as? Int
+                    if (index == null || index !in 0 until ReadinessService.catalogSize()) {
+                        result.error("invalid_track", "Choose a song from the bundled playlist.", null)
+                    } else result.success(ReadinessService.command("select", index))
+                }
+                "play", "pause", "stop" -> result.success(ReadinessService.command(call.method))
                 "openLocationSettings" -> {
                     startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
                     result.success(null)

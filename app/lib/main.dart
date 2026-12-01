@@ -31,11 +31,20 @@ class _SetupPageState extends State<SetupPage> with WidgetsBindingObserver {
   Map<String, dynamic> _state = {
     'status': 'Inactive',
     'detail': 'Tap Set up button to begin',
+    'catalog': const <Map<String, dynamic>>[],
+    'trackIndex': 0,
+    'playerPhase': 'UNAVAILABLE',
+    'playing': false,
+    'transportAvailable': false,
+    'trackError': null,
   };
   bool _busy = false;
   bool _settingsRequired = false;
   bool _settingsVisitPending = false;
   bool _preserveRecoveryUntilNativeProgress = false;
+  bool _mediaCommandBusy = false;
+  bool _playUnavailable = false;
+  bool _wasTransportAvailable = false;
   int _nativeRevision = 0;
   int _snapshotRequest = 0;
 
@@ -68,9 +77,58 @@ class _SetupPageState extends State<SetupPage> with WidgetsBindingObserver {
     _preserveRecoveryUntilNativeProgress = false;
     _nativeRevision++;
     setState(() {
-      _state = state;
+      _state = {..._state, ...state};
       if (state['status'] == 'Ready') _settingsRequired = false;
+      if (state['available'] == true || state['transportAvailable'] == true) {
+        _playUnavailable = false;
+        _wasTransportAvailable = true;
+      } else if (_wasTransportAvailable &&
+          state.containsKey('transportAvailable') &&
+          state['transportAvailable'] == false) {
+        _playUnavailable = true;
+      }
     });
+  }
+
+  List<Map<String, dynamic>> get _catalog {
+    final entries = _state['catalog'];
+    if (entries is! List) return const [];
+    return entries
+        .whereType<Map>()
+        .map(
+          (entry) => {
+            for (final item in entry.entries)
+              if (item.key is String) item.key as String: item.value,
+          },
+        )
+        .where((entry) => entry['index'] is int && entry['title'] is String)
+        .toList();
+  }
+
+  Future<void> _mediaCommand(String method, {int? index}) async {
+    if (_mediaCommandBusy || !mounted) return;
+    setState(() => _mediaCommandBusy = true);
+    try {
+      final response = await _channel.invokeMapMethod<String, dynamic>(
+        method,
+        method == 'select' ? {'index': index} : null,
+      );
+      if (!mounted) return;
+      if (response == null) {
+        if (method == 'play') setState(() => _playUnavailable = true);
+        return;
+      }
+      _acceptNativeState(response);
+      if (method == 'play' && response['available'] != true) {
+        setState(() => _playUnavailable = true);
+      }
+    } on PlatformException {
+      if (mounted && method == 'play') setState(() => _playUnavailable = true);
+    } on MissingPluginException {
+      if (mounted && method == 'play') setState(() => _playUnavailable = true);
+    } finally {
+      if (mounted) setState(() => _mediaCommandBusy = false);
+    }
   }
 
   Future<void> _refreshSnapshot() async {
@@ -356,10 +414,33 @@ class _SetupPageState extends State<SetupPage> with WidgetsBindingObserver {
     'Ready',
   }.contains(status);
 
+  double _readinessProgress(String status) => switch (status) {
+    'Starting' => 0.1,
+    'Scanning' => 0.25,
+    'Connecting' => 0.4,
+    'Discovering' => 0.55,
+    'Subscribing' => 0.7,
+    'Preparing' => 0.85,
+    'Ready' => 1,
+    _ => 0,
+  };
+
   @override
   Widget build(BuildContext context) {
     final status = '${_state['status'] ?? 'Inactive'}';
     final detail = '${_state['detail'] ?? ''}';
+    final catalog = _catalog;
+    final trackIndex = _state['trackIndex'] is int
+        ? _state['trackIndex'] as int
+        : 0;
+    final playing = _state['playing'] == true;
+    final phase = '${_state['playerPhase'] ?? 'UNAVAILABLE'}';
+    final transportAvailable = _state['transportAvailable'] == true;
+    final preparingTrack = phase == 'PREPARING';
+    String? currentTitle;
+    for (final track in catalog) {
+      if (track['index'] == trackIndex) currentTitle = track['title'] as String;
+    }
     final buttonLabel = _settingsRequired && status == 'Permission needed'
         ? 'Permission required'
         : _busy || _settingsVisitPending || _nativeSessionActive
@@ -412,12 +493,20 @@ class _SetupPageState extends State<SetupPage> with WidgetsBindingObserver {
                           ),
                           const SizedBox(height: 8),
                           Text(detail, textAlign: TextAlign.center),
+                          if (_nativeSessionActive || preparingTrack) ...[
+                            const SizedBox(height: 12),
+                            LinearProgressIndicator(
+                              value: preparingTrack
+                                  ? 0.75
+                                  : _readinessProgress(status),
+                            ),
+                          ],
                         ],
                       ),
                     ),
                   ),
                   const SizedBox(height: 16),
-                  FilledButton.icon(
+                  OutlinedButton.icon(
                     onPressed:
                         _busy ||
                             _settingsVisitPending ||
@@ -439,6 +528,131 @@ class _SetupPageState extends State<SetupPage> with WidgetsBindingObserver {
                           ? null
                           : _openSettings,
                       child: const Text('Open settings'),
+                    ),
+                  const SizedBox(height: 24),
+                  Text(
+                    currentTitle ?? 'Christmas playlist',
+                    style: Theme.of(context).textTheme.titleLarge,
+                    textAlign: TextAlign.center,
+                  ),
+                  if (_state['trackError'] is String) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      'Could not play ${currentTitle ?? 'this song'}. Tap Play to prepare this song again.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                    Text(
+                      '${_state['trackError']}',
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                  if (_playUnavailable) ...[
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Close and reopen Xmas Button.',
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton.icon(
+                          onPressed:
+                              transportAvailable &&
+                                  catalog.isNotEmpty &&
+                                  !preparingTrack &&
+                                  !_mediaCommandBusy
+                              ? () => _mediaCommand(playing ? 'pause' : 'play')
+                              : null,
+                          icon: _mediaCommandBusy || preparingTrack
+                              ? const SizedBox.square(
+                                  dimension: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : Icon(playing ? Icons.pause : Icons.play_arrow),
+                          label: Text(
+                            preparingTrack
+                                ? 'Preparing…'
+                                : playing
+                                ? 'Pause'
+                                : 'Play',
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      OutlinedButton.icon(
+                        onPressed:
+                            transportAvailable &&
+                                catalog.isNotEmpty &&
+                                !_mediaCommandBusy
+                            ? () => _mediaCommand('stop')
+                            : null,
+                        icon: const Icon(Icons.stop),
+                        label: const Text('Stop'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 24),
+                  Text('Songs', style: Theme.of(context).textTheme.titleMedium),
+                  const SizedBox(height: 8),
+                  if (catalog.isEmpty) ...[
+                    Text(
+                      'No songs available',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'The bundled playlist could not be loaded. Restart the app to try again.',
+                    ),
+                  ] else
+                    Card(
+                      clipBehavior: Clip.antiAlias,
+                      child: Column(
+                        children: [
+                          for (final track in catalog)
+                            Builder(
+                              builder: (context) {
+                                final index = track['index'] as int;
+                                final title = track['title'] as String;
+                                final selected = index == trackIndex;
+                                return Semantics(
+                                  selected: selected,
+                                  child: ListTile(
+                                    minTileHeight: 56,
+                                    selected: selected,
+                                    selectedTileColor: Theme.of(context)
+                                        .colorScheme
+                                        .primaryContainer,
+                                    leading: Icon(
+                                      selected
+                                          ? Icons.radio_button_checked
+                                          : Icons.music_note,
+                                      color: selected
+                                          ? Theme.of(context)
+                                                .colorScheme
+                                                .primary
+                                          : null,
+                                    ),
+                                    title: Text(title),
+                                    onTap:
+                                        transportAvailable && !_mediaCommandBusy
+                                        ? () => _mediaCommand(
+                                            'select',
+                                            index: index,
+                                          )
+                                        : null,
+                                  ),
+                                );
+                              },
+                            ),
+                        ],
+                      ),
                     ),
                 ],
               ),
