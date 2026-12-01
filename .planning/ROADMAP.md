@@ -11,7 +11,7 @@ Xmas Button is delivered as four vertical slices. The first slice proves the cor
 - Decimal phases (2.1, 2.2): Urgent insertions (marked with INSERTED)
 
 - [x] **Phase 1: One-Press Locked Playback Spike** - Prove a physical short press can start bundled offline music on the locked target phone and validate the Android service approach. (completed 2026-11-30)
-- [ ] **Phase 2: Complete Three-Command Control** - Turn the single-button prototype into a controller for play/pause, next track, and stop.
+- [x] **Phase 2: Complete Three-Command Control** - Turn the single-button prototype into a controller for play/pause, next track, and stop. (completed 2026-11-30)
 - [ ] **Phase 3: Visible Media Experience** - Make connection and playback state visible in the app and controllable from Android media surfaces.
 - [ ] **Phase 4: Recovery and Repeatable Demo** - Recover from dropped or idle links and make the complete physical demo reproducible from a fresh clone.
 
@@ -50,7 +50,7 @@ Xmas Button is delivered as four vertical slices. The first slice proves the cor
   2. While connected and subscribed, each recognized gesture produces exactly one matching command byte and exactly one corresponding playback action with the phone locked.
   3. An unknown, malformed, or retired command leaves playback and playlist position unchanged.
   4. The app plays the bundled tracks in order. Stop and natural completion of the last track leave playback stopped and cue the first track for the next play action.
-**Plans**: 2/2 plans executed
+**Plans**: 2/2 plans complete
 **Wave 1**
 - [x] 02-01-PLAN.md
 
@@ -88,6 +88,6 @@ Phases execute in numeric order: 1 → 2 → 3 → 4
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. One-Press Locked Playback Spike | 4/4 | Complete    | 2026-11-30 |
-| 2. Complete Three-Command Control | 2/2 | In Progress | - |
+| 2. Complete Three-Command Control | 2/2 | Complete    | 2026-11-30 |
 | 3. Visible Media Experience | 0/TBD | Not started | - |
 | 4. Recovery and Repeatable Demo | 0/TBD | Not started | - |
