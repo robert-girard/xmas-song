@@ -259,7 +259,10 @@ class ReadinessService : Service() {
             if (status != BluetoothGatt.GATT_SUCCESS) { fail("CCCD subscription failed ($status)"); return }
             clearTimeout()
             Log.i(TAG, "CCCD subscription succeeded")
-            state("Ready", "Button connected · offline playlist ready")
+            state("Ready", "Button connected")
+            if (foregroundPromoted && mediaPublicationId == null) {
+                promoteConnectedForeground(notification(readinessDetail))
+            }
         }
 
         @Suppress("DEPRECATION")
