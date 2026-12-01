@@ -1,8 +1,8 @@
 import 'dart:async';
+import 'dart:ui' show Tristate;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:xmas_button/main.dart';
 
@@ -296,8 +296,9 @@ void main() {
         expect(
           tester
               .getSemantics(find.text('Jingle Bells').last)
-              .hasFlag(SemanticsFlag.isSelected),
-          isTrue,
+              .flagsCollection
+              .isSelected,
+          Tristate.isTrue,
         );
 
         mediaSnapshot = {
@@ -318,8 +319,9 @@ void main() {
         expect(
           tester
               .getSemantics(find.text('Deck the Halls').last)
-              .hasFlag(SemanticsFlag.isSelected),
-          isTrue,
+              .flagsCollection
+              .isSelected,
+          Tristate.isTrue,
         );
 
         await tester.ensureVisible(find.text('Play'));
@@ -346,8 +348,9 @@ void main() {
         expect(
           tester
               .getSemantics(find.text('Jingle Bells').last)
-              .hasFlag(SemanticsFlag.isSelected),
-          isTrue,
+              .flagsCollection
+              .isSelected,
+          Tristate.isTrue,
         );
       },
     );
@@ -402,8 +405,9 @@ void main() {
       expect(
         tester
             .getSemantics(find.byType(ListTile).at(1))
-            .hasFlag(SemanticsFlag.isSelected),
-        isTrue,
+            .flagsCollection
+            .isSelected,
+        Tristate.isTrue,
       );
 
       await tester.ensureVisible(find.byType(ListTile).first);
@@ -439,10 +443,8 @@ void main() {
       await tester.pumpAndSettle();
       expect((mediaCommands.single.arguments as Map)['index'], 0);
       expect(
-        tester
-            .getSemantics(onlyTrackRow.first)
-            .hasFlag(SemanticsFlag.isSelected),
-        isTrue,
+        tester.getSemantics(onlyTrackRow.first).flagsCollection.isSelected,
+        Tristate.isTrue,
       );
     });
 
