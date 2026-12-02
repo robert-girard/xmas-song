@@ -2,7 +2,7 @@
 
 ## Acceptance status
 
-Device testing is pending. The Samsung has the verified candidate installed. A compatible Android 13 or newer BLE target has yet to be identified.
+Samsung validation is in progress. Its installed base APK was rehashed and matched the inspected candidate. A compatible Android 13 or newer BLE target has yet to be identified.
 
 ## Acceptance APK
 
@@ -27,15 +27,15 @@ Samsung SM-G955W. The previous version code 1 APK had the same signer. `adb inst
 
 | Scenario | Samsung API 28 | Android 13+ |
 |---|---|---|
-| Ready status and full ordered song list with accessible selection | NOT RUN | NOT RUN |
-| Song selection while paused cues that song silently until Play | NOT RUN | NOT RUN |
+| Ready status and full ordered song list with accessible selection | PARTIAL — Ready, list, and visual highlight observed. Selected semantics passed in Flutter tests. | NOT RUN |
+| Song selection while paused cues that song silently until Play | PARTIAL — selected Deck the Halls while idle. Foreground stayed on readiness and no app media session appeared until Play. Paused selection remains. | NOT RUN |
 | Active song selection changes playback and the current title | NOT RUN | NOT RUN |
-| Notification shows the correct title, Pause and Next while playing | NOT RUN | NOT RUN |
-| Lock screen shows the correct title, Pause and Next while playing | NOT RUN | NOT RUN |
-| App, button and system actions keep the visible title and state synchronized | NOT RUN | NOT RUN |
+| Notification shows the correct title, Pause and Next while playing | PASS — compact card showed Deck the Halls, Pause and Next. | NOT RUN |
+| Lock screen shows the correct title, Pause and Next while playing | PASS — Samsung showed Deck the Halls, Pause and Next. Its lock-screen layout also drew Previous although the app advertised only Pause and Next. Previous behavior remains untested. | NOT RUN |
+| App, button and system actions keep the visible title and state synchronized | PARTIAL — Play published Deck the Halls, and notification Next changed Jingle Bells to Deck the Halls. Physical actions remain. | NOT RUN |
 | Pause hides media controls; locked short press resumes the same track and position | NOT RUN | NOT RUN |
 | App Stop and long press hide media controls and reset to Jingle Bells | NOT RUN | NOT RUN |
-| Final track completion hides media controls and resets to Jingle Bells | NOT RUN | NOT RUN |
+| Final track completion hides media controls and resets to Jingle Bells | PARTIAL — after final-track playback ended, the app media session was absent and the lock screen no longer showed the media player. Locked restart on Jingle Bells remains. | NOT RUN |
 | BLE remains available after the media player hides | NOT RUN | NOT RUN |
 
-Samsung cases await device interaction. Android 13+ cases await a compatible device. Continuity with the existing ESP32 firmware remains part of physical acceptance. BG-02 remains pending until the required observations pass.
+On the Samsung, setup logged successful CCCD subscription. The readiness foreground notification (ID 42) stayed active at idle and returned after playback. During confirmed playback the app used media notification ID 43. Tests were run on 2026-12-02 local host date. The handset remains locked for a physical short press. Android 13+ cases await a compatible device. Continuity with the existing ESP32 firmware remains part of physical acceptance. BG-02 remains pending until the required observations pass.
