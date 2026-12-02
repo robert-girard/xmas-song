@@ -2,7 +2,7 @@
 
 ## Acceptance status
 
-Samsung validation is in progress. Its installed base APK was rehashed and matched the inspected candidate. A compatible Android 13 or newer BLE target has yet to be identified.
+Samsung Android 9 validation passed. Its installed base APK was rehashed and matched the inspected candidate. A compatible Android 13 or newer BLE target has yet to be identified.
 
 ## Acceptance APK
 
@@ -28,7 +28,7 @@ Samsung SM-G955W. The previous version code 1 APK had the same signer. `adb inst
 | Scenario | Samsung API 28 | Android 13+ |
 |---|---|---|
 | Ready status and full ordered song list with accessible selection | PASS — Ready, full list in bundled order, and visual highlight observed. Selected semantics passed in Flutter tests. | NOT RUN |
-| Song selection while paused cues that song silently until Play | PASS — selected Jingle Bells after pausing Deck the Halls. The session stayed inactive until app Play, which started Jingle Bells at position zero. Deck the Halls was also visibly cued while paused, with locked BOOT start pending. | NOT RUN |
+| Song selection while paused cues that song silently until Play | PASS — selected Jingle Bells after pausing Deck the Halls. The session stayed inactive until app Play, which started Jingle Bells at position zero. Deck the Halls was also visibly cued while paused. Android logged the locked short press and Robert confirmed the song started from the beginning. | NOT RUN |
 | Active song selection changes playback and the current title | PASS — tapping Deck the Halls while Jingle Bells played published Deck the Halls at position zero in the active session. | NOT RUN |
 | Notification shows the correct title, Pause and Next while playing | PASS — compact card showed Deck the Halls, Pause and Next. | NOT RUN |
 | Lock screen shows the correct title, Pause and Next while playing | PASS — Samsung showed Deck the Halls, Pause and Next. Its lock-screen layout also drew Previous although the app advertised only Pause and Next. Tapping Previous left the title, playback state and update time unchanged. | NOT RUN |
@@ -38,4 +38,4 @@ Samsung SM-G955W. The previous version code 1 APK had the same signer. `adb inst
 | Final track completion hides media controls and resets to Jingle Bells | PASS — after final-track playback ended, the app media session and lock-screen player were absent. Robert confirmed a locked BOOT press started Jingle Bells. Android logged short-press command delivery. | NOT RUN |
 | BLE remains available after the media player hides | PASS — a locked BOOT press restarted Jingle Bells after final completion. Pause and Stop have separate checks above. | NOT RUN |
 
-On the Samsung, setup logged successful CCCD subscription. The readiness foreground notification (ID 42) stayed active at idle and returned after playback. During confirmed playback the app used media notification ID 43. Tests were run on 2026-12-02 local host date. Robert confirmed hearing Jingle Bells after the locked short press. Android logged multiple short presses during hardware testing. Lock-screen Pause and locked BOOT resume also passed. Locked Next and Stop passed with corresponding commands in the Android log. In-app Stop passed. The Samsung was then locked with Deck the Halls cued while paused for a physical Play check. Android 13+ cases await a compatible device. Continuity with the existing ESP32 firmware remains part of physical acceptance. BG-02 remains pending until the required observations pass.
+On the Samsung, setup logged successful CCCD subscription. The readiness foreground notification (ID 42) stayed active at idle and returned after playback. During confirmed playback the app used media notification ID 43. Tests were run on 2026-12-02 local host date. Robert confirmed hearing Jingle Bells after the locked short press. Android logged multiple short presses during hardware testing. Lock-screen Pause and locked BOOT resume also passed. Locked Next and Stop passed with corresponding commands in the Android log. In-app Stop passed. A final locked BOOT press started Deck the Halls from its beginning after it was selected while paused. Android 13+ cases await a compatible device. Continuity with the existing ESP32 firmware remains part of physical acceptance. BG-02 remains pending until the required observations pass.
