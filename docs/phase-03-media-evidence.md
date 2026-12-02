@@ -2,7 +2,7 @@
 
 ## Acceptance status
 
-Samsung Android 9 validation passed. Its installed base APK was rehashed and matched the inspected candidate. A compatible Android 13 or newer BLE target has yet to be identified.
+Samsung Android 9 validation passed. Its installed base APK was rehashed and matched the inspected candidate. Robert confirmed on 2026-12-02 that an Android 13 or newer phone is currently unavailable.
 
 ## Acceptance APK
 
@@ -38,4 +38,4 @@ Samsung SM-G955W. The previous version code 1 APK had the same signer. `adb inst
 | Final track completion hides media controls and resets to Jingle Bells | PASS — after final-track playback ended, the app media session and lock-screen player were absent. Robert confirmed a locked BOOT press started Jingle Bells. Android logged short-press command delivery. | NOT RUN |
 | BLE remains available after the media player hides | PASS — a locked BOOT press restarted Jingle Bells after final completion. Pause and Stop have separate checks above. | NOT RUN |
 
-On the Samsung, setup logged successful CCCD subscription. The readiness foreground notification (ID 42) stayed active at idle and returned after playback. During confirmed playback the app used media notification ID 43. Tests were run on 2026-12-02 local host date. Robert confirmed hearing Jingle Bells after the locked short press. Android logged multiple short presses during hardware testing. Lock-screen Pause and locked BOOT resume also passed. Locked Next and Stop passed with corresponding commands in the Android log. In-app Stop passed. A final locked BOOT press started Deck the Halls from its beginning after it was selected while paused. Android 13+ cases await a compatible device. Continuity with the existing ESP32 firmware remains part of physical acceptance. BG-02 remains pending until the required observations pass.
+On the Samsung, setup logged successful CCCD subscription. The readiness foreground notification (ID 42) stayed active at idle and returned after playback. During confirmed playback the app used media notification ID 43. Tests were run on 2026-12-02 local host date. Robert confirmed hearing Jingle Bells after the locked short press. Android logged multiple short presses during hardware testing. Lock-screen Pause and locked BOOT resume also passed. Locked Next and Stop passed with corresponding commands in the Android log. In-app Stop passed. A final locked BOOT press started Deck the Halls from its beginning after it was selected while paused. Android 13+ cases are NOT RUN because a compatible physical device is currently unavailable. Continuity with the existing ESP32 firmware remains part of physical acceptance. BG-02 remains pending until the required observations pass.
