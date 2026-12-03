@@ -12,6 +12,7 @@ jobs:
   firmware:
     name: Build ESP32 firmware
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
@@ -23,31 +24,35 @@ jobs:
         run: bash tests/host/run.sh
 
       - name: Build firmware with ESP-IDF 6.1.1
+        id: build
         env:
           IDF_IMAGE: espressif/idf:v6.1.1@sha256:2b4f966c37eaedc19542b0637a5f850b2eff9478d8e858192aa0073d92c2dc91
-        run: >-
-          docker run --rm
-          -e IDF_GIT_SAFE_DIR=/workspace
-          -v "$GITHUB_WORKSPACE:/workspace"
-          -w /workspace/firmware
-          "$IDF_IMAGE"
-          bash -c 'idf.py set-target esp32 && idf.py -D "PROJECT_VER=build-$1" build' _ "$GITHUB_RUN_NUMBER"
+        run: |
+          version="$(cat firmware/version.txt)-dev.$GITHUB_RUN_NUMBER"
+          docker run --rm \
+            -e IDF_GIT_SAFE_DIR=/workspace \
+            -v "$GITHUB_WORKSPACE:/workspace" \
+            -w /workspace/firmware \
+            "$IDF_IMAGE" \
+            bash -c 'idf.py set-target esp32 && idf.py -D "PROJECT_VER=$1" build' _ "$version"
+          test -s firmware/build/xmas_button.bin
+          asset="$RUNNER_TEMP/xmas-button-firmware-$version.bin"
+          cp firmware/build/xmas_button.bin "$asset"
+          echo "asset=$asset" >> "$GITHUB_OUTPUT"
 
-      - name: Verify firmware artifact exists
-        run: test -s firmware/build/xmas_button.bin
-
-      - name: Upload firmware artifact
+      - name: Stage firmware for publishing
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: xmas-button-firmware
-          path: firmware/build/xmas_button.bin
+          name: release-firmware-${{ github.run_attempt }}
+          path: ${{ steps.build.outputs.asset }}
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 1
 
   android:
     name: Build Android arm64 APK
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
@@ -91,22 +96,96 @@ jobs:
         run: flutter test --concurrency=1
 
       - name: Build Android arm64 release APK
+        id: build
         working-directory: app
-        run: flutter build apk --release --target-platform android-arm64 --build-number "$GITHUB_RUN_NUMBER"
+        run: |
+          base_version="$(sed -nE 's/^version: ([0-9]+\.[0-9]+\.[0-9]+)\+[0-9]+$/\1/p' pubspec.yaml)"
+          test -n "$base_version"
+          version="$base_version-dev.$GITHUB_RUN_NUMBER"
+          flutter build apk --release --target-platform android-arm64 \
+            --build-name "$version" --build-number "$GITHUB_RUN_NUMBER"
+          test -s build/app/outputs/flutter-apk/app-release.apk
+          asset="$RUNNER_TEMP/xmas-button-android-arm64-$version.apk"
+          cp build/app/outputs/flutter-apk/app-release.apk "$asset"
+          echo "asset=$asset" >> "$GITHUB_OUTPUT"
 
       - name: Run Android native unit tests
         working-directory: app/android
         run: ./gradlew --no-daemon --max-workers=1 :app:testDebugUnitTest
 
-      - name: Verify Android artifact exists
-        working-directory: app
-        run: test -s build/app/outputs/flutter-apk/app-release.apk
-
-      - name: Upload Android arm64 APK
+      - name: Stage Android APK for publishing
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: xmas-button-android-arm64-apk
-          path: app/build/app/outputs/flutter-apk/app-release.apk
+          name: release-android-${{ github.run_attempt }}
+          path: ${{ steps.build.outputs.asset }}
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 1
+
+  publish:
+    name: Publish main prerelease
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [firmware, android]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RELEASE_TAG: main-${{ github.run_number }}
+    steps:
+      - name: Check for an existing prerelease
+        id: release
+        run: |
+          state="$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft 2>/dev/null || true)"
+          echo "state=$state" >> "$GITHUB_OUTPUT"
+
+      - name: Download both binaries
+        if: steps.release.outputs.state != 'false'
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: release-*-${{ github.run_attempt }}
+          merge-multiple: true
+          path: dist
+
+      - name: Publish both assets together
+        if: steps.release.outputs.state != 'false'
+        env:
+          RELEASE_STATE: ${{ steps.release.outputs.state }}
+        run: |
+          firmware=(dist/xmas-button-firmware-*.bin)
+          android=(dist/xmas-button-android-arm64-*.apk)
+          if [[ ${#firmware[@]} != 1 || ${#android[@]} != 1 || ! -s ${firmware[0]} || ! -s ${android[0]} ]]; then
+            echo "::error::Both binaries are required. Re-run all jobs to rebuild the temporary artifacts."
+            exit 1
+          fi
+          if [[ "$RELEASE_STATE" != true ]]; then
+            gh release create "$RELEASE_TAG" --draft --prerelease --target "$GITHUB_SHA" \
+              --title "Main build $GITHUB_RUN_NUMBER" --notes "Built from $GITHUB_SHA."
+          fi
+          gh release upload "$RELEASE_TAG" "${firmware[0]}" "${android[0]}" --clobber
+          gh release edit "$RELEASE_TAG" --draft=false
+
+  cleanup:
+    name: Delete temporary release artifacts
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [firmware, android, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Delete this run's staged binaries
+        run: |
+          ids="$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" \
+            --jq '.artifacts[] | select(.name | test("^release-(firmware|android)-[0-9]+$")) | .id')"
+          failed=0
+          while IFS= read -r id; do
+            if [[ -n "$id" ]]; then
+              gh api --method DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" || failed=1
+            fi
+          done <<< "$ids"
+          exit "$failed"
